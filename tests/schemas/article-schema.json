@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Article",
+  "description": "Schema for Article object returned by Conduit API",
+  "type": "object",
+  "properties": {
+    "slug": {
+      "type": "string",
+      "description": "Unique identifier for the article",
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "title": {
+      "type": "string",
+      "description": "Title of the article",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "description": "Short description of the article",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "body": {
+      "type": "string",
+      "description": "Main content of the article",
+      "minLength": 1
+    },
+    "tagList": {
+      "type": "array",
+      "description": "List of tags associated with the article",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50
+      },
+      "uniqueItems": true
+    },
+    "createdAt": {
+      "type": "string",
+      "description": "Creation timestamp in ISO 8601 format",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string", 
+      "description": "Last update timestamp in ISO 8601 format",
+      "format": "date-time"
+    },
+    "favorited": {
+      "type": "boolean",
+      "description": "Whether the current user has favorited this article"
+    },
+    "favoritesCount": {
+      "type": "integer",
+      "description": "Number of favorites this article has received",
+      "minimum": 0
+    },
+    "author": {
+      "type": "object",
+      "description": "Author information",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Author's username",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "bio": {
+          "type": "string",
+          "description": "Author's biography",
+          "maxLength": 1000
+        },
+        "image": {
+          "type": "string",
+          "description": "URL to author's profile image",
+          "format": "uri"
+        },
+        "following": {
+          "type": "boolean",
+          "description": "Whether the current user is following this author"
+        }
+      },
+      "required": ["username", "bio", "image", "following"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "slug", 
+    "title", 
+    "description", 
+    "body", 
+    "tagList", 
+    "createdAt", 
+    "updatedAt", 
+    "favorited", 
+    "favoritesCount", 
+    "author"
+  ],
+  "additionalProperties": false
+}

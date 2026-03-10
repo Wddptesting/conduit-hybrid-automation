@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Product",
+  "description": "Schema for Product object returned by FakeStore API",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "description": "Unique identifier for the product",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "description": "Title/name of the product",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "price": {
+      "type": "number",
+      "description": "Price of the product",
+      "minimum": 0
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed description of the product",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "description": "Category of the product",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "image": {
+      "type": "string",
+      "description": "URL to product image",
+      "format": "uri"
+    },
+    "rating": {
+      "type": "object",
+      "description": "Product rating information",
+      "properties": {
+        "rate": {
+          "type": "number",
+          "description": "Average rating score",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "count": {
+          "type": "integer",
+          "description": "Number of ratings",
+          "minimum": 0
+        }
+      },
+      "required": ["rate", "count"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "title", 
+    "price",
+    "description",
+    "category",
+    "image",
+    "rating"
+  ],
+  "additionalProperties": false
+}

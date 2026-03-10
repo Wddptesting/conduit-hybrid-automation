@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # MongoDB database for the RealWorld backend
+  mongodb:
+    image: mongo:6.0
+    container_name: conduit-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: realworld
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - conduit-network
+
+  # RealWorld backend API server
+  backend:
+    build: ./simple-backend
+    container_name: conduit-backend
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      - DATABASE_URL=mongodb://mongodb:27017/realworld
+      - JWT_SECRET=your-secret-key-change-in-production
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mongodb
+    networks:
+      - conduit-network
+
+  # Playwright test runner
+  playwright:
+    build: .
+    container_name: conduit-playwright
+    volumes:
+      # Mount current directory to /app in container
+      - .:/app
+      # Mount Playwright test results directory for persistent storage
+      - ./test-results:/app/test-results
+      - ./tests/article-visual.spec.ts-snapshots:/app/tests/article-visual.spec.ts-snapshots
+    working_dir: /app
+    environment:
+      # Set timezone
+      - TZ=Europe/Bratislava
+      # Disable video recording for faster tests (can be enabled if needed)
+      - PLAYWRIGHT_VIDEO=off
+      # Disable trace recording for faster tests (can be enabled if needed)
+      - PLAYWRIGHT_TRACE=off
+      # Use local backend API instead of production
+      - API_BASE_URL=http://backend:3000
+    command: npm run test:visual:docker
+    depends_on:
+      - backend
+    networks:
+      - conduit-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  conduit-network:
+    driver: bridge
