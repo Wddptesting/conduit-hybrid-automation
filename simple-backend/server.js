@@ -48,6 +48,11 @@ function authenticateToken(req, res, next) {
   });
 }
 
+// Input validation helper
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 // API Routes
 
 // Health check
@@ -58,11 +63,11 @@ app.get('/api/health', (req, res) => {
 // User registration
 app.post('/api/users', async (req, res) => {
   try {
-    const { user } = req.body;
-    const { username, email, password } = user;
+    const { user } = req.body || {};
+    const { username, email, password } = user || {};
 
-    if (!username || !email || !password) {
-      return res.status(422).json({ errors: { body: ['Missing required fields'] } });
+    if (!isNonEmptyString(username) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+      return res.status(422).json({ errors: { body: ['Missing or invalid required fields'] } });
     }
 
     const users = db.collection('users');
@@ -104,11 +109,11 @@ app.post('/api/users', async (req, res) => {
 // User login
 app.post('/api/users/login', async (req, res) => {
   try {
-    const { user } = req.body;
-    const { email, password } = user;
+    const { user } = req.body || {};
+    const { email, password } = user || {};
 
-    if (!email || !password) {
-      return res.status(422).json({ errors: { body: ['Missing required fields'] } });
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
+      return res.status(422).json({ errors: { body: ['Missing or invalid required fields'] } });
     }
 
     const users = db.collection('users');
@@ -163,11 +168,15 @@ app.get('/api/user', authenticateToken, async (req, res) => {
 // Create article
 app.post('/api/articles', authenticateToken, async (req, res) => {
   try {
-    const { article } = req.body;
-    const { title, description, body, tagList } = article;
+    const { article } = req.body || {};
+    const { title, description, body, tagList } = article || {};
 
-    if (!title || !description || !body) {
-      return res.status(422).json({ errors: { body: ['Missing required fields'] } });
+    if (!isNonEmptyString(title) || !isNonEmptyString(description) || !isNonEmptyString(body)) {
+      return res.status(422).json({ errors: { body: ['Missing or invalid required fields'] } });
+    }
+
+    if (tagList !== undefined && (!Array.isArray(tagList) || !tagList.every(tag => typeof tag === 'string'))) {
+      return res.status(422).json({ errors: { body: ['tagList must be an array of strings'] } });
     }
 
     const articles = db.collection('articles');

@@ -93,7 +93,6 @@ async function seedDatabase() {
     console.log(`📊 Created ${createdArticles.length} articles`);
     console.log('\n📝 Test User Credentials:');
     console.log(`   Email: ${testUser.email}`);
-    console.log(`   Password: ${testUser.password}`);
     console.log(`   Username: ${testUser.username}`);
     
     console.log('\n📚 Created Articles:');

@@ -31,26 +31,33 @@ test.describe('Security Smoke Suite', () => {
     }
   });
 
-  test('NoSQL Injection Check - MongoDB injection attempt should fail', async () => {
-    console.log('🔍 Testing NoSQL injection protection...');
-    
-    // Try to login with a MongoDB injection payload in password
-    const injectionPayload = { "$gt": "" };
-    const maliciousLoginData = {
-      email: 'test@example.com',
-      password: JSON.stringify(injectionPayload)
-    };
+  test('NoSQL Injection Check - MongoDB injection attempt should fail', async ({ request }) => {
+    const baseURL = process.env.API_BASE_URL || 'http://localhost:3000';
 
-    try {
-      const loginResponse = await authClient.login(maliciousLoginData);
-      console.error('❌ NoSQL injection attempt succeeded! This is a security vulnerability!');
-      console.error('Response:', loginResponse);
-      throw new Error('NoSQL injection vulnerability detected!');
-    } catch (error) {
-      // Expected behavior: login should fail
-      console.log('✅ NoSQL injection attempt properly rejected');
-      console.log('✅ Backend is protected against simple NoSQL injections');
-    }
+    const passwordInjection = await request.post(`${baseURL}/api/users/login`, {
+      data: {
+        user: {
+          email: 'test@example.com',
+          password: { $gt: '' }
+        }
+      }
+    });
+    expect(
+      passwordInjection.status(),
+      await passwordInjection.text()
+    ).toBe(422);
+
+    const emailInjection = await request.post(`${baseURL}/api/users/login`, {
+      data: {
+        user: {
+          email: { $gt: '' },
+          password: 'TestPassword123!'
+        }
+      }
+    });
+    const emailInjectionBody = await emailInjection.text();
+    expect(emailInjection.status(), emailInjectionBody).toBe(422);
+    expect(JSON.parse(emailInjectionBody).user).toBeUndefined();
   });
 
   test('XSS Protection - Script tags should be rendered as plain text', async ({ page }) => {
@@ -128,45 +135,33 @@ test.describe('Security Smoke Suite', () => {
     }
   });
 
-  test('Authorization Bypass - Article deletion without auth token should fail', async () => {
-    console.log('🔍 Testing authorization bypass protection...');
-    
-    // First, create an article with valid auth
-    const testArticleData = {
+  test('Authorization Bypass - Article deletion without auth token should fail', async ({ request }) => {
+    const baseURL = process.env.API_BASE_URL || 'http://localhost:3000';
+    const unique = Date.now();
+
+    const created = await articleClient.createArticle(authToken, {
       article: {
-        title: 'Authorization Test Article',
+        title: `Authorization Test Article ${unique}`,
         description: 'Testing authorization bypass',
         body: 'This article should require authorization to delete',
         tagList: ['security', 'authorization']
       }
-    };
+    });
+    const slug = created.article.slug;
 
     try {
-      const articleResponse = await articleClient.createArticle(authToken, testArticleData);
-      const createdArticle = articleResponse.article;
-      console.log('✅ Test article created for authorization test');
-      
-      // Try to delete the article WITHOUT providing an auth token
-      console.log('Attempting to delete article without authorization...');
-      
-      try {
-        // This should fail with 401 Unauthorized
-        await articleClient.deleteArticle('', createdArticle.slug); // Empty token
-        console.error('❌ Authorization bypass successful! This is a security vulnerability!');
-        throw new Error('Authorization bypass vulnerability detected!');
-      } catch (error: any) {
-        if (error.response && error.response.status === 401) {
-          console.log('✅ Article deletion without auth token properly rejected with 401');
-          console.log('✅ Authorization protection is working correctly');
-        } else {
-          console.log('✅ Article deletion without auth token failed (status:', error.response?.status, ')');
-          console.log('✅ Authorization protection is working correctly');
-        }
-      }
-      
-    } catch (error) {
-      console.error('❌ Error during authorization test:', error);
-      throw error;
+      const noToken = await request.delete(`${baseURL}/api/articles/${slug}`);
+      expect(noToken.status(), await noToken.text()).toBe(401);
+
+      const badToken = await request.delete(`${baseURL}/api/articles/${slug}`, {
+        headers: { Authorization: 'Token invalid.jwt.token' }
+      });
+      expect(badToken.status(), await badToken.text()).toBe(403);
+
+      const stillThere = await request.get(`${baseURL}/api/articles/${slug}`);
+      expect(stillThere.status(), await stillThere.text()).toBe(200);
+    } finally {
+      await articleClient.deleteArticle(authToken, slug);
     }
   });
 
