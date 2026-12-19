@@ -1,0 +1,78 @@
+name: Conduit Smoke Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conduit-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: conduit
+      API_BASE_URL: http://localhost:3000
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start MongoDB and backend
+        run: docker compose up -d --build mongodb backend
+
+      - name: Wait for backend health check
+        run: |
+          for attempt in {1..30}; do
+            if curl -fsS http://localhost:3000/api/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail=100 mongodb backend
+          exit 1
+
+      - name: Run Conduit smoke tests
+        run: >-
+          npx playwright test
+          tests/security.spec.ts
+          tests/article-validation.spec.ts
+          tests/multi-app-poc.spec.ts
+          --grep "NoSQL|Authorization Bypass|validate API data|metadata correctly|available environments|validate environment configuration"
+
+      - name: Show backend logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 mongodb backend
+
+      - name: Upload test output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conduit-smoke-test-output
+          path: test-output/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop backend
+        if: always()
+        run: docker compose down -v
