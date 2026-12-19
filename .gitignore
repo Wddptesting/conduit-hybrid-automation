@@ -1,0 +1,9 @@
+node_modules/
+test-results/
+test-output/
+playwright-report/
+.auth/
+.DS_Store
+.env
+*.log
+debug_error.png
