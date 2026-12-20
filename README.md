@@ -76,11 +76,12 @@ Do not start the `playwright` service from `docker-compose.yml` for the smoke te
 - Several UI tests (`article-hybrid`, `article-visual`, `auth-errors`, the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`) open the external site `conduit.productionready.io`. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
 - **FakeStore and Billing tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
-- `run-tests.sh` prints fixed success summaries that are not derived from the actual test results.
+- `run-tests.sh` prints its fixed success summary only after a zero exit code, but the listed PASSING tests, the 100% green claim and the ~5-6 minutes estimate are hard-coded in the script and are not derived from the actual test results.
 - **XSS and visual regression are not verified in CI.** The only visual snapshot is for macOS (`article-page-chromium-darwin.png`).
 - The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
 - Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
 - `backend-app` (a separate Git checkout of the RealWorld Node/Express/Prisma example) is **not used by `docker-compose.yml`**, and how it should be included in this repository is not settled yet.
+- The `Dockerfile` used by the `playwright` Docker service pins Playwright v1.49.0, while `package.json` uses `@playwright/test` ^1.58.2. This mismatch does not affect the smoke tests, which do not use that service.
 
 ## Project structure
 
@@ -101,6 +102,7 @@ conduit-hybrid-automation/
 │   ├── schemas/                         # JSON schemas (article, product)
 │   ├── utils/, fixtures/, models/       # Helpers, billing fixtures and models
 │   ├── global-setup.ts                  # Runs the seed script
+│   ├── test-utils.ts                    # Shared test helpers
 │   └── *.spec.ts                        # 9 test files
 ├── docker-compose.yml                   # mongodb, backend, playwright services
 ├── Dockerfile                           # Image for the playwright service
