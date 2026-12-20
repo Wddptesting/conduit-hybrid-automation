@@ -1,336 +1,121 @@
-# Multi-App Professional Engine
+# Conduit Hybrid Automation
 
-[![Playwright Tests](https://github.com/Wddptesting/conduit-hybrid-automation/actions/workflows/playwright.yml/badge.svg)](https://github.com/Wddptesting/conduit-hybrid-automation/actions/workflows/playwright.yml)
-[![TypeScript](https://img.shields.io/badge/TypeScript-4.9-blue.svg)](https://www.typescriptlang.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-1.40.0-green.svg)](https://playwright.dev/)
-[![Docker](https://img.shields.io/badge/Docker-24.0-blue.svg)](https://www.docker.com/)
+[![Conduit Smoke Tests](https://github.com/Wddptesting/conduit-hybrid-automation/actions/workflows/conduit-smoke.yml/badge.svg)](https://github.com/Wddptesting/conduit-hybrid-automation/actions/workflows/conduit-smoke.yml)
 
-A comprehensive, enterprise-grade test automation framework designed for multi-application testing with advanced features including AI-powered business intelligence, mock response interception, and professional-grade test architecture.
+A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It combines API tests against a small local Express/MongoDB backend with a few UI and mock-based experiments, and it can switch between environment configurations (`conduit`, `fakeStore`, `billing`) through the `APP_ENV` variable.
 
-## 🎯 The 'Money' Shot: Engine Status
+## Current verified status
 
-```
-💰 ENGINE STATUS: MULTI-APP READY | CONDUIT: OK | FAKESTORE: OK | BILLING: SIMULATED OK
-🤖 AI Insights Integration: READY | Notion Database: CONFIGURED  
-📊 Business Intelligence: ACTIVE | Anomaly Detection: ENABLED
-🚀 Engine ready for production use!
-```
+- The repository contains **37 tests in 9 files** (`npx playwright test --list`).
+- **Only 6 Conduit smoke tests are verified**, both locally and in CI. The status of the other 31 tests is not verified (see [Limitations](#limitations)).
 
-## 🏗️ Architecture Overview
+### Verified smoke tests
 
-The Multi-App Professional Engine follows a **3-pillar strategy** for comprehensive testing across different application environments:
+| File | Test |
+|---|---|
+| `tests/multi-app-poc.spec.ts` | Environment Switching Demo › should show available environments |
+| `tests/multi-app-poc.spec.ts` | Environment Switching Demo › should validate environment configuration |
+| `tests/article-validation.spec.ts` | Article Validation Hybrid Test › should validate API data against UI display |
+| `tests/article-validation.spec.ts` | Article Validation Hybrid Test › should display article metadata correctly |
+| `tests/security.spec.ts` | Security Smoke Suite › NoSQL Injection Check - MongoDB injection attempt should fail |
+| `tests/security.spec.ts` | Security Smoke Suite › Authorization Bypass - Article deletion without auth token should fail |
 
-### 📝 **Conduit (Local Development)**
-- **Purpose**: Full-stack application testing with Docker integration
-- **Features**: User authentication, article management, security testing
-- **Infrastructure**: Docker containers, database seeding, comprehensive test suite
-- **Status**: ✅ **WORKING** - 11 passed tests demonstrating core functionality
+### What the smoke tests check
 
-### 🛍️ **FakeStore (External API)**
-- **Purpose**: External API contract validation and schema compliance
-- **Features**: Real API testing, product schema validation, contract compliance
-- **Data**: Validates 20 real products from FakeStore API
-- **Status**: ✅ **100% SUCCESS** - Perfect score with real external API
+- **Environment configuration**: the environment definitions in `tests/config/environment.config.ts` exist and have the expected fields. No network access is needed.
+- **Article schema**: articles returned by the local API (`GET /api/articles`) are validated against `tests/schemas/article-schema.json` and rendered in a locally generated test page.
+- **NoSQL operator rejection**: a login request with a MongoDB operator (`{ "$gt": "" }`) in the password or email field is rejected with HTTP **422**.
+- **Unauthorized article deletion**: deleting an article without a token returns HTTP **401**, deleting with an invalid token returns HTTP **403**, and the article still exists afterwards.
 
-### 💰 **Billing (Google Apps Script)**
-- **Purpose**: Mock response testing with AI-powered business intelligence
-- **Features**: Invoice management, customer management, AI insights integration
-- **Innovation**: Mock response interception for unreliable APIs
-- **Status**: ✅ **SIMULATED OK** - Perfect Day scenario with AI insights
+## CI
 
-## 🚀 Quick Start
+Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smoke.yml)
 
-### Prerequisites
+- Triggers: push to `main` and manual `workflow_dispatch`.
+- Runner: `ubuntu-24.04`, Node.js 22.
+- Steps:
+  1. `npm ci`
+  2. `npx playwright install --with-deps chromium`
+  3. `docker compose up -d --build mongodb backend`
+  4. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
+  5. Run the 6 smoke tests (command below).
+  6. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
+  7. Always: `docker compose down -v`.
+- Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`.
+- Retries follow `playwright.config.ts` (`retries: 2`).
 
-- Node.js 18+ 
-- Docker & Docker Compose
-- Playwright Test Runner
+## Running the smoke tests locally
 
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/Wddptesting/conduit-hybrid-automation.git
-cd conduit-hybrid-automation
-
-# Install dependencies
-npm install
-
-# Install Playwright browsers
-npx playwright install
-
-# Copy environment configuration
-cp .env.example .env
-```
-
-### Running Tests
-
-The engine supports seamless switching between 3 different application environments:
+Requirements: Node.js (CI uses 22), Docker with Docker Compose.
 
 ```bash
-# Run Conduit application tests (Local Development)
-./run-tests.sh conduit
+npm ci
+npx playwright install chromium
 
-# Run FakeStore API tests (External API)
-./run-tests.sh fakestore
+# Start only MongoDB and the local backend (simple-backend)
+docker compose up -d --build mongodb backend
 
-# Run Billing System tests (Mock Responses with AI Insights)
-./run-tests.sh billing
+# Wait until the backend responds
+curl -fsS http://localhost:3000/api/health
 
-# Run all tests
-./run-tests.sh conduit && ./run-tests.sh fakestore && ./run-tests.sh billing
+# Run the same 6 smoke tests as CI
+APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
+  tests/security.spec.ts \
+  tests/article-validation.spec.ts \
+  tests/multi-app-poc.spec.ts \
+  --grep "NoSQL|Authorization Bypass|validate API data|metadata correctly|available environments|validate environment configuration"
 ```
 
-## 🛠️ Tech Stack
+`tests/global-setup.ts` runs `npm run seed` (`scripts/seed.js`) before the tests. It logs in or registers a test user and creates 5 sample articles through the API.
 
-### Core Technologies
-- **Playwright**: Cross-browser automation and testing
-- **TypeScript**: Type-safe development with comprehensive interfaces
-- **Docker**: Containerized application testing and database management
-- **Mocking**: Advanced route interception for unreliable APIs
-- **Schema Validation**: JSON Schema validation for API contracts
+Do not start the `playwright` service from `docker-compose.yml` for the smoke tests. It runs the visual test, which depends on an external website.
 
-### Advanced Features
-- **AI Business Intelligence**: Automated insights generation with Notion integration
-- **Multi-Environment Support**: Seamless switching between test environments
-- **Professional Test Architecture**: Enterprise-grade test organization and execution
-- **Visual Regression Testing**: UI consistency validation
-- **Security Testing**: Comprehensive security validation and vulnerability detection
+## Limitations
 
-## 📊 Test Coverage
+- The other **31 tests are not part of CI** and their current status is not verified.
+- Several UI tests (`article-hybrid`, `article-visual`, `auth-errors`, the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`) open the external site `conduit.productionready.io`. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
+- **FakeStore and Billing tests are not run in CI.**
+- **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
+- `run-tests.sh` prints fixed success summaries that are not derived from the actual test results.
+- **XSS and visual regression are not verified in CI.** The only visual snapshot is for macOS (`article-page-chromium-darwin.png`).
+- The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
+- Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
+- `backend-app` (a separate Git checkout of the RealWorld Node/Express/Prisma example) is **not used by `docker-compose.yml`**, and how it should be included in this repository is not settled yet.
 
-### Conduit Application (Local Development)
-- ✅ User authentication and registration
-- ✅ Article creation, retrieval, and management
-- ✅ Database seeding and Docker integration
-- ✅ Security testing and input validation
-- ✅ Visual regression testing
-- ✅ Professional negative testing
-
-### FakeStore API (External Integration)
-- ✅ Real API contract validation
-- ✅ Product schema compliance testing
-- ✅ 20 real products validated successfully
-- ✅ API response structure validation
-- ✅ Cross-platform compatibility testing
-
-### Billing System (Mock Response Testing)
-- ✅ Invoice management with mock responses
-- ✅ Customer management and CRUD operations
-- ✅ AI-powered business intelligence
-- ✅ Notion integration for insights
-- ✅ Perfect Day scenario simulation
-
-## 🤖 AI Insights Integration
-
-The engine includes advanced AI-powered business intelligence features:
-
-### Features
-- **Revenue Growth Analysis**: Automated trend detection and analysis
-- **Customer Payment Patterns**: Payment behavior analysis and insights
-- **Anomaly Detection**: Automatic detection of unusual patterns
-- **Business Recommendations**: AI-generated actionable insights
-- **Notion Integration**: Ready for production deployment to Notion databases
-
-### Example Insights Generated
-```
-📊 Generated AI Insights:
-  1. Revenue Growth Trend Detected (trend) - medium priority
-  2. Customer Payment Pattern Analysis (trend) - low priority  
-  3. Large Invoice Opportunity (recommendation) - high priority
-  4. Currency Risk Alert (anomaly) - medium priority
-  5. Cash Flow Optimization (recommendation) - high priority
-```
-
-## 🔧 Configuration
-
-### Environment Variables
-
-Copy `.env.example` to `.env` and configure your settings:
-
-```bash
-# Environment Configuration
-APP_ENV=conduit  # conduit | fakeStore | billing
-
-# API Base URLs
-CONDUIT_API_BASE_URL=http://localhost:3000/api
-FAKESTORE_API_BASE_URL=https://fakestoreapi.com
-BILLING_API_BASE_URL=https://script.googleusercontent.com/macros/echo?user_content_key=
-
-# Notion Integration (Optional)
-NOTION_API_KEY=your_notion_api_key_here
-NOTION_DATABASE_ID=your_notion_database_id_here
-
-# Test Configuration
-TEST_TIMEOUT=30000
-HEADLESS_MODE=false
-```
-
-### Multi-Environment Configuration
-
-The engine automatically configures itself based on the `APP_ENV` variable:
-
-- **Conduit**: Local development with Docker containers
-- **FakeStore**: External API testing with real data
-- **Billing**: Mock response testing with AI insights
-
-## 📁 Project Structure
+## Project structure
 
 ```
 conduit-hybrid-automation/
-├── api/                          # API client implementations
-│   ├── ArticleClient.ts         # Conduit API client
-│   ├── AuthClient.ts            # Authentication client
-│   └── BillingClient.ts         # Billing system client
-├── tests/                       # Comprehensive test suites
-│   ├── article-*.spec.ts        # Conduit application tests
-│   ├── billing-*.spec.ts        # Billing system tests
-│   ├── auth-errors.spec.ts      # Authentication error handling
-│   ├── security.spec.ts         # Security testing
-│   └── multi-app-poc.spec.ts    # Multi-environment testing
-├── models/                      # TypeScript data models
-│   └── Article.ts              # Article data model
-├── docs/                       # Documentation
-│   └── BILLING_TEST_GUIDE.md   # Comprehensive billing documentation
-├── scripts/                    # Utility scripts
-│   ├── seed.ts                 # Database seeding
-│   └── daily_check.sh          # Daily automation script
-├── docker-compose.yml          # Docker configuration
-├── playwright.config.ts        # Playwright configuration
-├── .env.example               # Environment configuration template
-└── run-tests.sh               # Main test runner script
+├── .github/workflows/conduit-smoke.yml  # CI: 6 Conduit smoke tests
+├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
+├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
+├── docs/BILLING_TEST_GUIDE.md           # Notes for the billing prototype
+├── models/Article.ts                    # Article types
+├── scripts/
+│   ├── seed.js                          # Seeding script used by `npm run seed` and global setup
+│   ├── seed.ts                          # TypeScript variant, not used by npm scripts
+│   └── daily_check.sh
+├── simple-backend/                      # Local Express + MongoDB API used by docker-compose.yml
+├── tests/
+│   ├── config/environment.config.ts     # Environment definitions (conduit, fakeStore, billing)
+│   ├── schemas/                         # JSON schemas (article, product)
+│   ├── utils/, fixtures/, models/       # Helpers, billing fixtures and models
+│   ├── global-setup.ts                  # Runs the seed script
+│   └── *.spec.ts                        # 9 test files
+├── docker-compose.yml                   # mongodb, backend, playwright services
+├── Dockerfile                           # Image for the playwright service
+├── playwright.config.ts
+├── run-tests.sh                         # Environment runner script
+└── update-snapshots.sh
 ```
 
-## 🎪 Professional Features
+## Versions
 
-### Mock Response Interception
-- **Perfect Day Scenario**: Simulates 100% success rate even when external APIs are down
-- **Route Mocking**: Advanced Playwright route interception for Google Apps Script endpoints
-- **Realistic Mock Data**: Generates realistic mock responses for all CRUD operations
-- **Resilient Testing**: Ensures tests pass even with unreliable external dependencies
+From `package.json`:
 
-### Enterprise-Grade Architecture
-- **Multi-Environment Support**: Seamless switching between 3 different application environments
-- **Professional Test Organization**: Clear separation of concerns and test categorization
-- **Comprehensive Documentation**: Detailed guides and setup instructions
-- **Production-Ready**: Daily automation pipeline with comprehensive coverage
+- `@playwright/test` ^1.58.2
+- `typescript` ^5.0.0
 
-### Advanced Testing Features
-- **Schema Validation**: JSON Schema validation for API contracts
-- **Visual Regression Testing**: UI consistency validation with snapshots
-- **Security Testing**: Comprehensive security validation and vulnerability detection
-- **Performance Testing**: Optimized test execution with parallel workers
+## License
 
-## 🚀 CI/CD Integration
-
-The repository includes a GitHub Actions workflow for automated testing:
-
-### Playwright Workflow
-- **Trigger**: Runs on every push to the main branch
-- **Scope**: Executes FakeStore tests (uses public API for reliable CI/CD)
-- **Status**: Provides green build status for external validation
-- **Artifacts**: Test reports and screenshots for debugging
-
-```yaml
-# .github/workflows/playwright.yml
-name: Playwright Tests
-on:
-  push:
-    branches: [ main ]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
-        with:
-          node-version: 18
-      - run: npm ci
-      - run: npx playwright install
-      - run: ./run-tests.sh fakestore
-```
-
-## 📈 Performance & Scalability
-
-### Test Execution
-- **Parallel Execution**: Tests run in parallel across 5 workers
-- **Optimized Performance**: 5-6 minute execution time for full Conduit suite
-- **Resource Efficient**: Docker containers for isolated testing environments
-- **Scalable Architecture**: Easy to add new application environments
-
-### Memory & Resource Management
-- **Efficient Memory Usage**: Optimized test execution with proper cleanup
-- **Docker Resource Management**: Containerized environments prevent resource conflicts
-- **Test Isolation**: Each test runs in isolated environment to prevent interference
-
-## 🔒 Security Features
-
-### Input Validation
-- **Comprehensive Validation**: All user inputs validated against schemas
-- **Security Testing**: XSS protection and injection attack prevention
-- **Error Handling**: Graceful error handling without information leakage
-- **Authentication Testing**: Secure authentication flow validation
-
-### Data Protection
-- **Environment Variables**: Sensitive data stored in environment variables
-- **Mock Data**: Realistic but non-sensitive test data generation
-- **Secure Configuration**: Production-ready security configurations
-
-## 🤝 Contributing
-
-We welcome contributions to the Multi-App Professional Engine! Please follow these guidelines:
-
-1. **Fork the repository** and create a feature branch
-2. **Install dependencies** and run tests locally
-3. **Follow coding standards** (TypeScript, ESLint, Prettier)
-4. **Add tests** for new features
-5. **Update documentation** for any changes
-6. **Submit a pull request** with detailed description
-
-### Development Setup
-
-```bash
-# Clone your fork
-git clone https://github.com/your-username/conduit-hybrid-automation.git
-cd conduit-hybrid-automation
-
-# Install dependencies
-npm install
-
-# Run tests to ensure everything works
-./run-tests.sh fakestore
-
-# Make your changes
-# Add tests for new features
-# Update documentation
-
-# Commit and push
-git add .
-git commit -m "feat: your feature description"
-git push origin feature-branch
-
-# Create pull request on GitHub
-```
-
-## 📞 Support & Contact
-
-For support, questions, or feature requests:
-
-- **GitHub Issues**: [Create an issue](https://github.com/Wddptesting/conduit-hybrid-automation/issues)
-- **Documentation**: Check the `/docs` directory for comprehensive guides
-- **Contributing**: See the [Contributing Guide](CONTRIBUTING.md) for detailed information
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **Playwright Team**: For the excellent cross-browser automation framework
-- **TypeScript Team**: For bringing type safety to JavaScript
-- **Docker Community**: For containerization technology
-- **FakeStore API**: For providing a reliable test API
-
----
-
-**Multi-App Professional Engine** - Enterprise-grade test automation with AI insights and professional architecture. �
+MIT. See [LICENSE](LICENSE).
