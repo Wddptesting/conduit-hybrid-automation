@@ -45,3 +45,26 @@ exit code 0
 - Backend libraries came from the Docker build cache (the `npm install` layer was cached).
 - The backend (`simple-backend`) has no `package-lock.json`, so its library versions can differ between builds.
 - This Postman/Newman collection was run locally and is not part of the GitHub Actions CI workflow (`.github/workflows/conduit-smoke.yml`).
+
+## Second run in a new clean environment
+
+The same collection was run again on the same day and the same Mac by Perplexity Computer, in a new Compose project with a new, empty database. Result: **6 requests, 12 assertions, 0 failed, exit code 0**.
+
+| Item | Value |
+|---|---|
+| Compose project | `conduit-ci-20261227-185250` |
+| MongoDB volume | `conduit-ci-20261227-185250_mongodb_data` (new, used only by this project) |
+| Runner | Newman 6.2.3 |
+| Total run duration | 293ms |
+| Database before the run | 0 articles, 0 users |
+| Database after the run | 1 article, 1 user |
+
+```bash
+docker compose -p conduit-ci-20261227-185250 -f docker-compose.yml -f docker-compose.clean.yml up -d --build mongodb backend
+npx --yes newman@6.2.3 run postman/conduit-api.postman_collection.json --color off
+```
+
+### Checked outside the collection
+
+- After the delete request without a token was refused (`401`), the article was still in the database. The collection checks only the status code and the error message, not that the article still exists.
+- `GET /api/articles` returned the author as `unknown`, although a registered user had created the article. The collection does not check the author in the list, so this did not fail a test. The defect was not fixed.
