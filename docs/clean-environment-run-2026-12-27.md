@@ -100,7 +100,8 @@ Each start creates a new volume, about 315 MB in this run.
 | Agent | Date | Docker | Result | Evidence |
 |---|---|---|---|---|
 | Perplexity | 2026-12-27 | yes | 6 passed, exit code 0 | Verified from the test output |
+| Grok (Conduit Tester) | 2026-12-27 | yes | 6 passed (3.1s), exit code 0 | Verified from the test output (`conduit-ci-20261227-181444`) |
 | Grok | 2026-12-22 | no | 2 passed, 4 failed, exit code 1 | **Not verified**, reported by the repository author |
 | Muse | not recorded | not applicable | Proposed a test and reviewed the steps | **Not verified**, reported by the repository author |
 
-The Grok and Perplexity runs had different conditions (without and with Docker), so this table does not compare the quality of the agents.
+The 2026-12-22 Grok run (without Docker) had different conditions from the 2026-12-27 runs (with Docker), so this table does not compare the quality of the agents.
