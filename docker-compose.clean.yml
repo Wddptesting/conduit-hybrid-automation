@@ -1,0 +1,7 @@
+services:
+  mongodb:
+    container_name: !reset null
+    restart: on-failure
+  backend:
+    container_name: !reset null
+    restart: on-failure

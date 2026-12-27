@@ -70,6 +70,8 @@ APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
 
 Do not start the `playwright` service from `docker-compose.yml` for the smoke tests. It runs the visual test, which depends on an external website.
 
+To run the same tests against an empty database without deleting existing data, see the [clean-environment run record (2026-12-27)](docs/clean-environment-run-2026-12-27.md).
+
 ## Limitations
 
 - The other **31 tests are not part of CI** and their current status is not verified.
@@ -90,7 +92,9 @@ conduit-hybrid-automation/
 ├── .github/workflows/conduit-smoke.yml  # CI: 6 Conduit smoke tests
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
-├── docs/BILLING_TEST_GUIDE.md           # Notes for the billing prototype
+├── docs/
+│   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
+│   └── clean-environment-run-2026-12-27.md  # Record and commands: smoke tests on an empty database
 ├── models/Article.ts                    # Article types
 ├── scripts/
 │   ├── seed.js                          # Seeding script used by `npm run seed` and global setup
@@ -105,6 +109,7 @@ conduit-hybrid-automation/
 │   ├── test-utils.ts                    # Shared test helpers
 │   └── *.spec.ts                        # 9 test files
 ├── docker-compose.yml                   # mongodb, backend, playwright services
+├── docker-compose.clean.yml             # Override for a separate, empty test environment
 ├── Dockerfile                           # Image for the playwright service
 ├── playwright.config.ts
 ├── run-tests.sh                         # Environment runner script
