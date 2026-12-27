@@ -1,0 +1,255 @@
+{
+  "info": {
+    "name": "Conduit API Smoke Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "testUsername",
+      "value": ""
+    },
+    {
+      "key": "testEmail",
+      "value": ""
+    },
+    {
+      "key": "testPassword",
+      "value": "TestPass123!"
+    },
+    {
+      "key": "authToken",
+      "value": ""
+    },
+    {
+      "key": "articleTitle",
+      "value": ""
+    },
+    {
+      "key": "articleSlug",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Health response is ok\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql(\"ok\");",
+              "  pm.expect(json.message).to.eql(\"Conduit API is running\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. User registration",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const ts = Date.now();",
+              "pm.collectionVariables.set(\"testUsername\", \"postmanuser_\" + ts);",
+              "pm.collectionVariables.set(\"testEmail\", \"postman_\" + ts + \"@example.com\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "pm.test(\"Registered user and token returned\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.user).to.be.an(\"object\");",
+              "  pm.expect(json.user.token).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(json.user.email).to.eql(pm.collectionVariables.get(\"testEmail\"));",
+              "  pm.expect(json.user.username).to.eql(pm.collectionVariables.get(\"testUsername\"));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user\": {\n    \"username\": \"{{testUsername}}\",\n    \"email\": \"{{testEmail}}\",\n    \"password\": \"{{testPassword}}\"\n  }\n}"
+        },
+        "url": "{{baseUrl}}/api/users"
+      }
+    },
+    {
+      "name": "3. User login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Login returns valid token\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.user).to.be.an(\"object\");",
+              "  pm.expect(json.user.token).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(json.user.email).to.eql(pm.collectionVariables.get(\"testEmail\"));",
+              "  pm.collectionVariables.set(\"authToken\", json.user.token);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user\": {\n    \"email\": \"{{testEmail}}\",\n    \"password\": \"{{testPassword}}\"\n  }\n}"
+        },
+        "url": "{{baseUrl}}/api/users/login"
+      }
+    },
+    {
+      "name": "4. Create article",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"articleTitle\", \"Postman API Article \" + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "pm.test(\"Created article matches payload\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.article).to.be.an(\"object\");",
+              "  pm.expect(json.article.slug).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(json.article.title).to.eql(pm.collectionVariables.get(\"articleTitle\"));",
+              "  pm.expect(json.article.author.username).to.eql(pm.collectionVariables.get(\"testUsername\"));",
+              "  pm.collectionVariables.set(\"articleSlug\", json.article.slug);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Token {{authToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"article\": {\n    \"title\": \"{{articleTitle}}\",\n    \"description\": \"Postman API test\",\n    \"body\": \"Test body\",\n    \"tagList\": [\n      \"postman\",\n      \"smoke\"\n    ]\n  }\n}"
+        },
+        "url": "{{baseUrl}}/api/articles"
+      }
+    },
+    {
+      "name": "5. List articles",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Articles list includes created article\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.articles).to.be.an(\"array\");",
+              "  pm.expect(json.articlesCount).to.eql(json.articles.length);",
+              "  pm.expect(json.articlesCount).to.be.at.least(1);",
+              "  const slug = pm.collectionVariables.get(\"articleSlug\");",
+              "  const found = json.articles.some(a => a.slug === slug);",
+              "  pm.expect(found).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/articles"
+      }
+    },
+    {
+      "name": "6. Delete article without token (must fail)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 401\", function () {",
+              "  pm.response.to.have.status(401);",
+              "});",
+              "pm.test(\"Error says access token required\", function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.error).to.eql(\"Access token required\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/articles/{{articleSlug}}"
+      }
+    }
+  ]
+}

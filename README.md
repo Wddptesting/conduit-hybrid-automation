@@ -72,6 +72,8 @@ Do not start the `playwright` service from `docker-compose.yml` for the smoke te
 
 To run the same tests against an empty database without deleting existing data, see the [clean-environment run record (2026-12-27)](docs/clean-environment-run-2026-12-27.md).
 
+For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
+
 ## Limitations
 
 - The other **31 tests are not part of CI** and their current status is not verified.
@@ -94,8 +96,11 @@ conduit-hybrid-automation/
 ├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
-│   └── clean-environment-run-2026-12-27.md  # Record and commands: smoke tests on an empty database
+│   ├── clean-environment-run-2026-12-27.md  # Record and commands: smoke tests on an empty database
+│   └── postman-api-run-2026-12-27.md    # Record: Postman/Newman API smoke run
 ├── models/Article.ts                    # Article types
+├── postman/
+│   └── conduit-api.postman_collection.json  # 6 Postman/Newman API smoke tests
 ├── scripts/
 │   ├── seed.js                          # Seeding script used by `npm run seed` and global setup
 │   ├── seed.ts                          # TypeScript variant, not used by npm scripts
