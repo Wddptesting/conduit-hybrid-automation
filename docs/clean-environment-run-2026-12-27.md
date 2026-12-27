@@ -93,7 +93,7 @@ docker ps -q --filter "name=conduit-ci-" | xargs docker stop
 
 Each start creates a new volume, about 315 MB in this run.
 
-**Verification status:** the start command was checked only for syntax and with a Compose dry run, and the stop command was not executed. The recorded run used an equivalent start with the fixed project name `conduit-ci-20261227-1`. The database check, log check and test selection were checked against the running clean environment.
+**Verification status:** the repository author ran the start, test and stop commands on 2026-12-27 in a new project, `conduit-ci-20261227-175957`. Result: 6 passed (3.1s), exit code 0. After the stop command, the containers and the database volume still existed.
 
 ## Agent runs
 
