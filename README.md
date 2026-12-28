@@ -74,6 +74,8 @@ To run the same tests against an empty database without deleting existing data, 
 
 For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
 
+For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md).
+
 ## Limitations
 
 - The other **31 tests are not part of CI** and their current status is not verified.
@@ -97,10 +99,12 @@ conduit-hybrid-automation/
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
 │   ├── clean-environment-run-2026-12-27.md  # Record and commands: smoke tests on an empty database
-│   └── postman-api-run-2026-12-27.md    # Record: Postman/Newman API smoke run
+│   ├── postman-api-run-2026-12-27.md    # Record: Postman/Newman API smoke run
+│   └── security-api-run-2026-12-28.md   # Record: API security run (Postman + Playwright)
 ├── models/Article.ts                    # Article types
 ├── postman/
-│   └── conduit-api.postman_collection.json  # 6 Postman/Newman API smoke tests
+│   ├── conduit-api.postman_collection.json       # 6 Postman/Newman API smoke tests
+│   └── conduit-security.postman_collection.json  # 3 Postman/Newman API security tests
 ├── scripts/
 │   ├── seed.js                          # Seeding script used by `npm run seed` and global setup
 │   ├── seed.ts                          # TypeScript variant, not used by npm scripts
@@ -112,7 +116,8 @@ conduit-hybrid-automation/
 │   ├── utils/, fixtures/, models/       # Helpers, billing fixtures and models
 │   ├── global-setup.ts                  # Runs the seed script
 │   ├── test-utils.ts                    # Shared test helpers
-│   └── *.spec.ts                        # 9 test files
+│   ├── security-api.spec.ts             # 3 Playwright API security tests
+│   └── *.spec.ts                        # Other Playwright test files
 ├── docker-compose.yml                   # mongodb, backend, playwright services
 ├── docker-compose.clean.yml             # Override for a separate, empty test environment
 ├── Dockerfile                           # Image for the playwright service

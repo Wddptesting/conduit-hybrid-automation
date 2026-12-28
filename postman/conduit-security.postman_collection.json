@@ -1,0 +1,336 @@
+{
+  "info": {
+    "name": "Conduit API Security Tests",
+    "description": "3 API security tests for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token currently returns 403 (recorded finding vs expected 401).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "userAUsername", "value": "" },
+    { "key": "userAEmail", "value": "" },
+    { "key": "userBUsername", "value": "" },
+    { "key": "userBEmail", "value": "" },
+    { "key": "password", "value": "SecPass123!" },
+    { "key": "tokenA", "value": "" },
+    { "key": "tokenB", "value": "" },
+    { "key": "articleTitle", "value": "" },
+    { "key": "articleSlug", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Access without token (401)",
+      "item": [
+        {
+          "name": "1a. GET /api/user without token returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/user"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Error says access token required\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.eql(\"Access token required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1b. POST /api/articles without token returns 401",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"article\": {\n    \"title\": \"Unauthorized Article\",\n    \"description\": \"Should fail without token\",\n    \"body\": \"No auth header\",\n    \"tagList\": [\"security\"]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/articles"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Error says access token required\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.eql(\"Access token required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Foreign token cannot delete article (IDOR / BOLA)",
+      "item": [
+        {
+          "name": "2a. Setup - Register User A",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ts = Date.now();",
+                  "pm.collectionVariables.set(\"userAUsername\", \"sec_userA_\" + ts);",
+                  "pm.collectionVariables.set(\"userAEmail\", \"sec_userA_\" + ts + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"User A registered (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user.token).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"tokenA\", json.user.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": {\n    \"username\": \"{{userAUsername}}\",\n    \"email\": \"{{userAEmail}}\",\n    \"password\": \"{{password}}\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "2b. Setup - User A creates article",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"articleTitle\", \"Security IDOR Article \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article created by User A (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.article.slug).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"articleSlug\", json.article.slug);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Token {{tokenA}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"article\": {\n    \"title\": \"{{articleTitle}}\",\n    \"description\": \"Owned by User A\",\n    \"body\": \"User B must not be able to delete this article\",\n    \"tagList\": [\"security\", \"idor\"]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/articles"
+          }
+        },
+        {
+          "name": "2c. Setup - Register User B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ts = Date.now();",
+                  "pm.collectionVariables.set(\"userBUsername\", \"sec_userB_\" + ts);",
+                  "pm.collectionVariables.set(\"userBEmail\", \"sec_userB_\" + ts + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"User B registered (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user.token).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"tokenB\", json.user.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": {\n    \"username\": \"{{userBUsername}}\",\n    \"email\": \"{{userBEmail}}\",\n    \"password\": \"{{password}}\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "2d. User B cannot delete User A article",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Token {{tokenB}}" }],
+            "url": "{{baseUrl}}/api/articles/{{articleSlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Foreign delete rejected with 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Error says not found or not authorized\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.eql(\"Article not found or not authorized\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2e. Verify article still exists after foreign delete attempt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{articleSlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article still exists (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.article.slug).to.eql(pm.collectionVariables.get(\"articleSlug\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2f. Cleanup - User A deletes own article",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Token {{tokenA}}" }],
+            "url": "{{baseUrl}}/api/articles/{{articleSlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Author can delete own article (204)\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Invalid token (currently 403; finding vs expected 401)",
+      "item": [
+        {
+          "name": "3a. GET /api/user with invalid token returns 403 (finding vs expected 401)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Token invalid.jwt.token" }],
+            "url": "{{baseUrl}}/api/user"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Finding: simple-backend/server.js:44 returns 403 instead of 401 for an invalid/expired token.",
+                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Error says invalid or expired token\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3b. POST /api/articles with invalid token returns 403 (finding vs expected 401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Token invalid.jwt.token" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"article\": {\n    \"title\": \"Invalid Token Article\",\n    \"description\": \"Should fail with invalid token\",\n    \"body\": \"Invalid JWT\",\n    \"tagList\": [\"security\"]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/articles"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Finding: simple-backend/server.js:44 returns 403 instead of 401 for an invalid/expired token.",
+                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Error says invalid or expired token\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
