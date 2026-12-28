@@ -5,6 +5,8 @@ Three Conduit API security tests were created and run both as a Postman/Newman c
 - **Postman / Newman:** 10 requests, 15 assertions passed, 0 failed, **exit code 0**.
 - **Playwright:** 3 tests passed, 0 failed, **exit code 0**.
 
+The results above and in sections 1 and 2 describe the first version of both suites (commit `6f38053`). The suites were extended later the same day; see [Second run with extended suites](#second-run-with-extended-suites).
+
 ## Environment
 
 | Item | Value |
@@ -68,3 +70,54 @@ exit code 0
 3. **`GET /api/user` returns `404` for a valid token:** For the same `ObjectId` vs string `req.user.id` mismatch in `users.findOne({ _id: req.user.id })`, calling `GET /api/user` with a valid JWT returns HTTP `404 Not Found` (`{ "error": "User not found" }`).
 
 None of these backend defects were modified during this run.
+
+## Second run with extended suites
+
+Both suites were extended and run again on the same day and the same Mac by Perplexity Computer, in a new Compose project with a new, empty database.
+
+- **Postman / Newman:** 22 requests, 33 assertions passed, 0 failed, **exit code 0**.
+- **Playwright:** 5 tests passed, 0 failed, **exit code 0**.
+
+| Item | Value |
+|---|---|
+| Compose project | `conduit-ci-20261228-102120` |
+| MongoDB volume | `conduit-ci-20261228-102120_mongodb_data` (new, used only by this project) |
+| Versions | Newman 6.2.3, Playwright 1.58.2, Node.js 24.13.0 |
+| Duration | Newman 619ms, Playwright 1.1s |
+| Database before the run | 0 articles, 0 users |
+| Database after Newman | 0 articles, 2 users |
+| Database after Playwright | 5 articles, 7 users |
+
+The 5 remaining articles are sample data that `tests/global-setup.ts` creates before the Playwright tests. The articles created by the tests were deleted by the tests.
+
+```bash
+docker compose -p conduit-ci-20261228-102120 -f docker-compose.yml -f docker-compose.clean.yml up -d --build mongodb backend
+npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off
+APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test tests/security-api.spec.ts --reporter=list
+```
+
+An earlier attempt (`conduit-ci-20261228-101817`) did not start because an older backend container was using port 3000. No tests ran in it.
+
+### Checks added
+
+| Check | Response | Article remains |
+|---|---|---|
+| `DELETE` without a token | `401` | yes |
+| `DELETE` with an invalid token | `403` | yes |
+| `DELETE` with a forged token (claims of the article owner, wrong key) | `403` | yes |
+| `DELETE` with an expired token (claims of the article owner, correct key) | `403` | yes |
+| `DELETE` of a nonexistent article with an unexpired token signed by the test with the key from `docker-compose.yml` | `404` (token accepted) | not applicable |
+| `GET /api/user` with a valid token | `404` | not applicable |
+
+### Findings from this run
+
+- **New: the JWT key is public.** `docker-compose.yml` sets `JWT_SECRET=your-secret-key-change-in-production`, and the backend accepted a token that the test signed with this key. Anyone who knows the key and a user's ID can sign a token for that user. This is a local test setup; a deployment must use a different, private key.
+- **Finding 1 also applies to forged and expired tokens:** both return `403` instead of the expected `401`.
+- **Finding 3 is now covered by a test** in both suites.
+- Finding 2 (author `unknown`) is not checked by these suites.
+
+None of these backend defects were fixed. The tests for the `403`, `404` and public key findings assert the current behavior, so they are expected to fail and need updating once the backend or the key is changed.
+
+### Not covered by CI
+
+Neither suite is part of the GitHub Actions workflow (`.github/workflows/conduit-smoke.yml`). A green CI run does not confirm these results.

@@ -1,6 +1,34 @@
-import { test, expect } from '@playwright/test';
+import { createHmac } from 'crypto';
+import { test, expect, APIRequestContext } from '@playwright/test';
 
 const baseURL = process.env.API_BASE_URL || 'http://localhost:3000';
+// Must match JWT_SECRET of the backend. The default is the public local value from docker-compose.yml.
+const jwtSecret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+
+function signToken(claims: Record<string, unknown>, key: string): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}`;
+  return `${unsigned}.${createHmac('sha256', key).update(unsigned).digest('base64url')}`;
+}
+
+function readClaims(token: string): Record<string, unknown> {
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+}
+
+async function registerUser(request: APIRequestContext, label: string): Promise<string> {
+  const unique = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const res = await request.post(`${baseURL}/api/users`, {
+    data: {
+      user: {
+        username: `sec_${label}_${unique}`,
+        email: `sec_${label}_${unique}@example.com`,
+        password: 'SecPass123!'
+      }
+    }
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).user.token;
+}
 
 test.describe('Conduit API Security Tests', () => {
   test('Access without token should return 401', async ({ request }) => {
@@ -66,6 +94,7 @@ test.describe('Conduit API Security Tests', () => {
     expect(regB.status(), await regB.text()).toBe(201);
     const tokenB: string = (await regB.json()).user.token;
 
+    let cleanupStatus: number | undefined;
     try {
       // User B attempts to delete User A article
       const foreignDelete = await request.delete(`${baseURL}/api/articles/${slug}`, {
@@ -79,12 +108,13 @@ test.describe('Conduit API Security Tests', () => {
       expect(stillThere.status(), await stillThere.text()).toBe(200);
       expect((await stillThere.json()).article.slug).toBe(slug);
     } finally {
-      // Cleanup by author A
+      // Cleanup by author A; asserted below so it cannot hide a failure from the try block
       const ownerDelete = await request.delete(`${baseURL}/api/articles/${slug}`, {
         headers: { Authorization: `Token ${tokenA}` }
       });
-      expect(ownerDelete.status(), await ownerDelete.text()).toBe(204);
+      cleanupStatus = ownerDelete.status();
     }
+    expect(cleanupStatus, 'Author can delete own article').toBe(204);
   });
 
   test('Invalid token currently returns 403 (finding vs expected 401)', async ({ request }) => {
@@ -109,5 +139,78 @@ test.describe('Conduit API Security Tests', () => {
     });
     expect(articleRes.status(), await articleRes.text()).toBe(403);
     expect((await articleRes.json()).error).toBe('Invalid or expired token');
+  });
+
+  test('DELETE with missing, invalid, forged or expired token must not delete the article', async ({ request }) => {
+    const ownerToken = await registerUser(request, 'owner');
+    const createRes = await request.post(`${baseURL}/api/articles`, {
+      headers: { Authorization: `Token ${ownerToken}` },
+      data: {
+        article: {
+          title: `Security Token Article ${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          description: 'Owned by the registered user',
+          body: 'Must survive every rejected delete',
+          tagList: ['security', 'token']
+        }
+      }
+    });
+    expect(createRes.status(), await createRes.text()).toBe(201);
+    const slug: string = (await createRes.json()).article.slug;
+
+    // All signed tokens carry the claims of the real owner, so only the signature or expiry can stop them
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { ...readClaims(ownerToken), iat: now, exp: now + 3600 };
+    const forgedToken = signToken(claims, 'wrong-key-used-only-by-this-test');
+    const signedToken = signToken(claims, jwtSecret);
+    const expiredToken = signToken({ ...claims, iat: now - 7200, exp: now - 3600 }, jwtSecret);
+
+    // Finding: 403 is the current behavior for invalid, forged and expired tokens; expected 401
+    const rejected = [
+      { name: 'missing token', token: undefined, status: 401, error: 'Access token required' },
+      { name: 'invalid token', token: 'invalid.jwt.token', status: 403, error: 'Invalid or expired token' },
+      { name: 'forged token', token: forgedToken, status: 403, error: 'Invalid or expired token' },
+      { name: 'expired token', token: expiredToken, status: 403, error: 'Invalid or expired token' }
+    ];
+
+    let cleanupStatus: number | undefined;
+    try {
+      // Control: an unexpired token signed with the same key is accepted (404 comes from the delete handler),
+      // so the expired token is rejected because of expiry, not because of a wrong key.
+      // Finding: this key is public in docker-compose.yml, so anyone can sign tokens.
+      const control = await request.delete(`${baseURL}/api/articles/no-such-article-${now}`, {
+        headers: { Authorization: `Token ${signedToken}` }
+      });
+      expect(control.status(), `control: ${await control.text()}`).toBe(404);
+      expect((await control.json()).error).toBe('Article not found or not authorized');
+
+      for (const { name, token, status, error } of rejected) {
+        const res = await request.delete(`${baseURL}/api/articles/${slug}`, {
+          headers: token ? { Authorization: `Token ${token}` } : {}
+        });
+        expect(res.status(), `${name}: ${await res.text()}`).toBe(status);
+        expect((await res.json()).error, name).toBe(error);
+
+        const stillThere = await request.get(`${baseURL}/api/articles/${slug}`);
+        expect(stillThere.status(), `article after ${name}`).toBe(200);
+        expect((await stillThere.json()).article.slug).toBe(slug);
+      }
+    } finally {
+      // Asserted below so it cannot hide a failure from the try block
+      const ownerDelete = await request.delete(`${baseURL}/api/articles/${slug}`, {
+        headers: { Authorization: `Token ${ownerToken}` }
+      });
+      cleanupStatus = ownerDelete.status();
+    }
+    expect(cleanupStatus, 'Author can delete own article').toBe(204);
+  });
+
+  test('Valid token on GET /api/user currently returns 404 (finding vs expected 200)', async ({ request }) => {
+    // Finding: simple-backend/server.js:147 compares ObjectId _id with the string id from the JWT.
+    const token = await registerUser(request, 'current');
+    const res = await request.get(`${baseURL}/api/user`, {
+      headers: { Authorization: `Token ${token}` }
+    });
+    expect(res.status(), await res.text()).toBe(404);
+    expect((await res.json()).error).toBe('User not found');
   });
 });

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Conduit API Security Tests",
-    "description": "3 API security tests for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token currently returns 403 (recorded finding vs expected 401).",
+    "description": "5 API security test groups for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token currently returns 403 (recorded finding vs expected 401), (4) DELETE with a missing, invalid, forged or expired token is rejected and the article remains, (5) valid token on GET /api/user currently returns 404 (recorded finding vs expected 200). Run the whole collection in order. jwtSecret must match JWT_SECRET of the backend; the default is the public local value from docker-compose.yml.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -14,7 +14,12 @@
     { "key": "tokenA", "value": "" },
     { "key": "tokenB", "value": "" },
     { "key": "articleTitle", "value": "" },
-    { "key": "articleSlug", "value": "" }
+    { "key": "articleSlug", "value": "" },
+    { "key": "securitySlug", "value": "" },
+    { "key": "jwtSecret", "value": "your-secret-key-change-in-production" },
+    { "key": "forgedToken", "value": "" },
+    { "key": "signedToken", "value": "" },
+    { "key": "expiredToken", "value": "" }
   ],
   "item": [
     {
@@ -324,6 +329,410 @@
                   "pm.test(\"Error says invalid or expired token\", function () {",
                   "  const json = pm.response.json();",
                   "  pm.expect(json.error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. DELETE with missing, invalid, forged or expired token (article must remain)",
+      "item": [
+        {
+          "name": "4a. Setup - User A creates article",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Token {{tokenA}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"article\": {\n    \"title\": \"{{articleTitle}}\",\n    \"description\": \"Owned by User A\",\n    \"body\": \"Must survive every rejected delete\",\n    \"tagList\": [\n      \"security\",\n      \"token\"\n    ]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/articles"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"securitySlug\", \"\");",
+                  "pm.collectionVariables.set(\"articleTitle\", \"Security Token Article \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article created by User A (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.article.slug).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"securitySlug\", json.article.slug);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4b. DELETE without token returns 401",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"Access token required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4c. Verify article still exists after DELETE without token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article still exists (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().article.slug).to.eql(pm.collectionVariables.get(\"securitySlug\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4d. DELETE with invalid token returns 403 (finding vs expected 401)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token invalid.jwt.token"
+              }
+            ],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4e. Verify article still exists after DELETE with invalid token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article still exists (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().article.slug).to.eql(pm.collectionVariables.get(\"securitySlug\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4f. DELETE with forged token (wrong key) returns 403 (finding vs expected 401)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{forgedToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Claims of the article owner (User A), signed with a key the backend does not use.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "const toBase64Url = (words) => cryptoJs.enc.Base64.stringify(words).replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const encode = (value) => toBase64Url(cryptoJs.enc.Utf8.parse(JSON.stringify(value)));",
+                  "const payloadA = pm.collectionVariables.get(\"tokenA\").split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
+                  "const claims = JSON.parse(cryptoJs.enc.Base64.parse(payloadA).toString(cryptoJs.enc.Utf8));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "claims.iat = now;",
+                  "claims.exp = now + 3600;",
+                  "const unsigned = encode({ alg: \"HS256\", typ: \"JWT\" }) + \".\" + encode(claims);",
+                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, \"wrong-key-used-only-by-this-test\"));",
+                  "pm.collectionVariables.set(\"forgedToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Forged token rejected with 403 (finding: expected 401)\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4g. Verify article still exists after DELETE with forged token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article still exists (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().article.slug).to.eql(pm.collectionVariables.get(\"securitySlug\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4h. Control - unexpired token signed with jwtSecret is accepted (finding: public key)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{signedToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/articles/no-such-article-{{$guid}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Same claims, signed with the key published in docker-compose.yml.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "const toBase64Url = (words) => cryptoJs.enc.Base64.stringify(words).replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const encode = (value) => toBase64Url(cryptoJs.enc.Utf8.parse(JSON.stringify(value)));",
+                  "const payloadA = pm.collectionVariables.get(\"tokenA\").split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
+                  "const claims = JSON.parse(cryptoJs.enc.Base64.parse(payloadA).toString(cryptoJs.enc.Utf8));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "claims.iat = now;",
+                  "claims.exp = now + 3600;",
+                  "const unsigned = encode({ alg: \"HS256\", typ: \"JWT\" }) + \".\" + encode(claims);",
+                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, pm.collectionVariables.get(\"jwtSecret\")));",
+                  "pm.collectionVariables.set(\"signedToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 404 comes from the delete handler, so the token passed authentication.",
+                  "// Proves that 4i fails because of expiry, not because of a wrong key.",
+                  "// Finding: the key is public in docker-compose.yml, so anyone can sign tokens.",
+                  "pm.test(\"Token accepted, article not found (404)\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"Article not found or not authorized\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4i. DELETE with expired token returns 403 (finding vs expected 401)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{expiredToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Claims of the article owner (User A), correct key, expired one hour ago.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "const toBase64Url = (words) => cryptoJs.enc.Base64.stringify(words).replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const encode = (value) => toBase64Url(cryptoJs.enc.Utf8.parse(JSON.stringify(value)));",
+                  "const payloadA = pm.collectionVariables.get(\"tokenA\").split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
+                  "const claims = JSON.parse(cryptoJs.enc.Base64.parse(payloadA).toString(cryptoJs.enc.Utf8));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "claims.iat = now - 7200;",
+                  "claims.exp = now - 3600;",
+                  "const unsigned = encode({ alg: \"HS256\", typ: \"JWT\" }) + \".\" + encode(claims);",
+                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, pm.collectionVariables.get(\"jwtSecret\")));",
+                  "pm.collectionVariables.set(\"expiredToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expired token rejected with 403 (finding: expected 401)\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4j. Verify article still exists after DELETE with expired token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Article still exists (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().article.slug).to.eql(pm.collectionVariables.get(\"securitySlug\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4k. Cleanup - User A deletes own article",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/articles/{{securitySlug}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Author can delete own article (204)\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Valid token on GET /api/user (currently 404; finding vs expected 200)",
+      "item": [
+        {
+          "name": "5a. GET /api/user with valid token returns 404 (finding vs expected 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/user"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Finding: simple-backend/server.js:147 compares ObjectId _id with the string id from the JWT.",
+                  "pm.test(\"Current backend returns 404 (finding: expected 200)\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Error message matches\", function () {",
+                  "  pm.expect(pm.response.json().error).to.eql(\"User not found\");",
                   "});"
                 ]
               }
