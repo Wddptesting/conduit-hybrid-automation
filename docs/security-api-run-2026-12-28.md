@@ -121,3 +121,5 @@ None of these backend defects were fixed. The tests for the `403`, `404` and pub
 ### Not covered by CI
 
 Neither suite is part of the GitHub Actions workflow (`.github/workflows/conduit-smoke.yml`). A green CI run does not confirm these results.
+
+Update 2026-12-29: the 5 Playwright API security tests in tests/security-api.spec.ts now run in GitHub Actions CI (commit 7185569, CI Run #14 and #15 green, 6 smoke + 5 security tests). The Postman/Newman collection remains local only.
