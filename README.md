@@ -70,6 +70,8 @@ APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
 APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test tests/security-api.spec.ts
 ```
 
+After local runs, stop the stack with `docker compose stop` so the backend does not keep port 3000 or restart with Docker.
+
 `tests/global-setup.ts` runs `npm run seed` (`scripts/seed.js`) before the tests. It logs in or registers a test user and creates 5 sample articles through the API.
 
 Do not start the `playwright` service from `docker-compose.yml` for the smoke tests. It runs the visual test, which depends on an external website.
