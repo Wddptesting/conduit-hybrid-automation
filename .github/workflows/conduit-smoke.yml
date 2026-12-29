@@ -60,6 +60,9 @@ jobs:
           tests/multi-app-poc.spec.ts
           --grep "NoSQL|Authorization Bypass|validate API data|metadata correctly|available environments|validate environment configuration"
 
+      - name: Run Conduit API security tests
+        run: npx playwright test tests/security-api.spec.ts
+
       - name: Show backend logs on failure
         if: failure()
         run: docker compose logs --tail=100 mongodb backend
