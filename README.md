@@ -7,7 +7,7 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 ## Current verified status
 
 - The repository contains **43 tests in 11 files** (`npx playwright test --list`).
-- **6 Conduit smoke tests are verified both locally and in CI.** Another **5 API security tests** (`tests/security-api.spec.ts`) passed locally in a clean environment and are not part of CI (see [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md)). The status of the remaining **32 tests** is not verified (see [Limitations](#limitations)).
+- **11 tests are verified both locally and in CI**: **6 Conduit smoke tests** plus **5 API security tests** (`tests/security-api.spec.ts`). The status of the remaining **32 tests** is not verified (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -39,8 +39,9 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
   3. `docker compose up -d --build mongodb backend`
   4. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
   5. Run the 6 smoke tests (command below).
-  6. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
-  7. Always: `docker compose down -v`.
+  6. Run the 5 API security tests (`npx playwright test tests/security-api.spec.ts`).
+  7. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
+  8. Always: `docker compose down -v`.
 - Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`.
 - Retries follow `playwright.config.ts` (`retries: 2`).
 
@@ -64,6 +65,9 @@ APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
   tests/article-validation.spec.ts \
   tests/multi-app-poc.spec.ts \
   --grep "NoSQL|Authorization Bypass|validate API data|metadata correctly|available environments|validate environment configuration"
+
+# Run the same 5 API security tests as CI
+APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test tests/security-api.spec.ts
 ```
 
 `tests/global-setup.ts` runs `npm run seed` (`scripts/seed.js`) before the tests. It logs in or registers a test user and creates 5 sample articles through the API.
@@ -74,11 +78,11 @@ To run the same tests against an empty database without deleting existing data, 
 
 For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
 
-For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). These tests passed locally in a clean environment and are **not part of CI**. Some of them assert known backend defects, so a passing run does not mean the backend is secure; the findings are listed in the record.
+For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). The 5 Playwright tests in `tests/security-api.spec.ts` run in GitHub Actions CI; the Postman/Newman collection is run locally and is not part of CI. Some of these tests assert known backend defects, so a passing run does not mean the backend is secure; the findings are listed in the record.
 
 ## Limitations
 
-- The other **37 tests are not part of CI**: 5 API security tests in `tests/security-api.spec.ts` passed locally in a clean environment (see [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md)), and the remaining **32 tests** are not verified.
+- The other **32 tests are not part of CI** and their current status is not verified.
 - Several UI tests (`article-hybrid`, `article-visual`, `auth-errors`, the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`) open the external site `conduit.productionready.io`. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
 - **FakeStore and Billing tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
@@ -93,7 +97,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ```
 conduit-hybrid-automation/
-├── .github/workflows/conduit-smoke.yml  # CI: 6 Conduit smoke tests
+├── .github/workflows/conduit-smoke.yml  # CI: 6 Conduit smoke tests + 5 API security tests
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
 ├── docs/
