@@ -6,8 +6,8 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 
 ## Current verified status
 
-- The repository contains **37 tests in 9 files** (`npx playwright test --list`).
-- **Only 6 Conduit smoke tests are verified**, both locally and in CI. The status of the other 31 tests is not verified (see [Limitations](#limitations)).
+- The repository contains **43 tests in 11 files** (`npx playwright test --list`).
+- **6 Conduit smoke tests are verified both locally and in CI.** Another **5 API security tests** (`tests/security-api.spec.ts`) passed locally in a clean environment and are not part of CI (see [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md)). The status of the remaining **32 tests** is not verified (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -78,7 +78,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ## Limitations
 
-- The other **31 tests are not part of CI** and their current status is not verified.
+- The other **37 tests are not part of CI**: 5 API security tests in `tests/security-api.spec.ts` passed locally in a clean environment (see [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md)), and the remaining **32 tests** are not verified.
 - Several UI tests (`article-hybrid`, `article-visual`, `auth-errors`, the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`) open the external site `conduit.productionready.io`. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
 - **FakeStore and Billing tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
