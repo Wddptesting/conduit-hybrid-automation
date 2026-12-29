@@ -20,6 +20,7 @@ export default defineConfig({
   outputDir: './test-output', // Use different directory to avoid permission issues
   timeout: 60000, // Global timeout for each test (increased to 60 seconds)
   retries: 2, // Retry failed tests up to 2 times for network stability
+  workers: 1, // CI tests share one database; articles created in parallel make the UI vs API comparison flaky
   globalSetup: require.resolve('./tests/global-setup.ts'),
   use: {
     baseURL: currentEnvironment.baseURL, // Dynamic baseURL based on environment
