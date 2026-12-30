@@ -40,8 +40,9 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
   4. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
   5. Run the 6 smoke tests (command below).
   6. Run the 5 API security tests (`npx playwright test tests/security-api.spec.ts`).
-  7. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
-  8. Always: `docker compose down -v`.
+  7. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off`).
+  8. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
+  9. Always: `docker compose down -v`.
 - Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`.
 - Retries follow `playwright.config.ts` (`retries: 2`).
 
@@ -80,7 +81,7 @@ To run the same tests against an empty database without deleting existing data, 
 
 For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
 
-For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). The 5 Playwright tests in `tests/security-api.spec.ts` run in GitHub Actions CI; the Postman/Newman collection is run locally and is not part of CI. Some of these tests assert known backend defects, so a passing run does not mean the backend is secure; the findings are listed in the record.
+For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 5 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. Some of these tests assert known backend defects, so a passing run does not mean the backend is secure; the findings are listed in the record.
 
 ## Limitations
 
@@ -99,7 +100,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ```
 conduit-hybrid-automation/
-├── .github/workflows/conduit-smoke.yml  # CI: 6 Conduit smoke tests + 5 API security tests
+├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman)
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
 ├── docs/
