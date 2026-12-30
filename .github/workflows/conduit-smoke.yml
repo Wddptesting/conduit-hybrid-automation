@@ -63,6 +63,9 @@ jobs:
       - name: Run Conduit API security tests
         run: npx playwright test tests/security-api.spec.ts
 
+      - name: Run Postman API security tests
+        run: npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off
+
       - name: Show backend logs on failure
         if: failure()
         run: docker compose logs --tail=100 mongodb backend
