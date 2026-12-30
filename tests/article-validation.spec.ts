@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Response } from '@playwright/test';
 import { AuthClient } from '../api/AuthClient';
 import { ArticleClient } from '../api/ArticleClient';
 import { Article } from '../models/Article';
@@ -8,6 +8,7 @@ test.describe('Article Validation Hybrid Test', () => {
   let authClient: AuthClient;
   let articleClient: ArticleClient;
   let authToken: string;
+  let pageArticlesResponse: Response;
 
   test.beforeEach(async ({ page }) => {
     // Initialize API clients with local backend
@@ -107,17 +108,23 @@ test.describe('Article Validation Hybrid Test', () => {
 </html>
     `;
     
-    // Set the HTML content directly
-    await page.setContent(testHTML);
+    // Set the HTML content directly and keep the articles response the page itself receives
+    [pageArticlesResponse] = await Promise.all([
+      page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/articles' && response.request().method() === 'GET'
+      ),
+      page.setContent(testHTML)
+    ]);
     await page.waitForLoadState('networkidle');
   });
 
   test('should validate API data against UI display', async ({ page }) => {
     console.log('📋 Fetching articles via API...');
     
-    // Fetch all articles via API
-    const articlesResponse = await articleClient.getArticles(authToken);
-    const articles = articlesResponse.articles;
+    // Use the API response the page rendered, so articles changed later cannot affect the comparison
+    expect(pageArticlesResponse.ok()).toBe(true);
+    const articlesResponse = await pageArticlesResponse.json();
+    const articles: Article[] = articlesResponse.articles;
     
     console.log(`📊 Found ${articles.length} articles via API`);
     
@@ -175,9 +182,10 @@ test.describe('Article Validation Hybrid Test', () => {
   test('should display article metadata correctly', async ({ page }) => {
     console.log('📋 Fetching articles via API for metadata validation...');
     
-    // Fetch all articles via API
-    const articlesResponse = await articleClient.getArticles(authToken);
-    const articles = articlesResponse.articles;
+    // Use the API response the page rendered, so articles changed later cannot affect the comparison
+    expect(pageArticlesResponse.ok()).toBe(true);
+    const articlesResponse = await pageArticlesResponse.json();
+    const articles: Article[] = articlesResponse.articles;
     
     // API Contract Validation: Validate response structure and article schemas
     console.log('🔍 Validating API response against contract...');
