@@ -18,21 +18,24 @@ function invoice(id: string, total: number, overrides: Partial<Invoice> = {}): I
   return createTestInvoice({ id, invoiceNumber: id, customerId: 'A', subtotal: total, tax: 0, total, ...overrides });
 }
 
+function analyze(invoices: Invoice[], payments: Payment[] = []): Promise<NotionInsight[]> {
+  return new NotionIntegration().analyzeBillingData(invoices, customers, payments);
+}
+
 async function findInsight(title: string, invoices: Invoice[], payments: Payment[] = []): Promise<NotionInsight | undefined> {
-  const insights = await new NotionIntegration().analyzeBillingData(invoices, customers, payments);
-  return insights.find(insight => insight.title === title);
+  return (await analyze(invoices, payments)).find(insight => insight.title === title);
 }
 
 function revenueTrend(monthlyTotals: Record<string, number>): Promise<NotionInsight | undefined> {
   const invoices = Object.entries(monthlyTotals).map(([month, total]) =>
     invoice(month, total, { issueDate: new Date(`${month}-15T12:00:00Z`) })
   );
-  return findInsight('Monthly Revenue Trend', invoices);
+  return findInsight('Monthly Revenue Trend (USD)', invoices);
 }
 
 test.describe('Billing Insights', () => {
   test('should list the three customers with the highest revenue', async () => {
-    const insight = await findInsight('Top Customer Revenue Analysis', [
+    const insight = await findInsight('Top Customer Revenue Analysis (USD)', [
       invoice('1', 100, { customerId: 'A' }),
       invoice('2', 300, { customerId: 'B' }),
       invoice('3', 50, { customerId: 'C' }),
@@ -88,16 +91,83 @@ test.describe('Billing Insights', () => {
     const invoices = [invoice('1', 100)];
     const pending = createTestPayment({ invoiceId: '1', amount: 50, status: 'pending' });
 
-    const low = await findInsight('Cash Flow Optimization', invoices, [
+    const low = await findInsight('Cash Flow Optimization (USD)', invoices, [
       createTestPayment({ invoiceId: '1', amount: 79 }),
       pending
     ]);
     expect(low?.data).toMatchObject({ totalReceivable: 100, totalReceived: 79, collectionRate: 0.79 });
 
-    const sufficient = await findInsight('Cash Flow Optimization', invoices, [
+    const sufficient = await findInsight('Cash Flow Optimization (USD)', invoices, [
       createTestPayment({ invoiceId: '1', amount: 80 }),
       pending
     ]);
     expect(sufficient).toBeUndefined();
+  });
+
+  test('should calculate revenue and trend separately for each currency', async () => {
+    const january = new Date('2026-01-15T12:00:00Z');
+    const february = new Date('2026-02-15T12:00:00Z');
+    const insights = await analyze([
+      invoice('1', 100, { issueDate: january }),
+      invoice('2', 200, { issueDate: february }),
+      invoice('3', 1000, { issueDate: january, currency: 'JPY' }),
+      invoice('4', 500, { issueDate: february, currency: 'JPY' })
+    ]);
+    const data = (title: string) => insights.find(insight => insight.title === title)?.data;
+
+    expect(data('Top Customer Revenue Analysis (USD)')).toEqual([{ customer: 'Customer A', revenue: 300, currency: 'USD' }]);
+    expect(data('Top Customer Revenue Analysis (JPY)')).toEqual([{ customer: 'Customer A', revenue: 1500, currency: 'JPY' }]);
+    expect(data('Monthly Revenue Trend (USD)')).toMatchObject({ currency: 'USD', growthRate: 100, trend: 'upward' });
+    expect(data('Monthly Revenue Trend (JPY)')).toMatchObject({ currency: 'JPY', growthRate: -50, trend: 'downward' });
+  });
+
+  test('should match payments with invoices only in the same currency', async () => {
+    const past = new Date(Date.now() - 10.5 * DAY_MS);
+    const insights = await analyze(
+      [invoice('1', 100, { dueDate: past }), invoice('2', 100, { dueDate: past, currency: 'EUR' })],
+      [
+        createTestPayment({ invoiceId: '1', amount: 100, currency: 'JPY' }),
+        createTestPayment({ invoiceId: '2', amount: 100, currency: 'EUR' })
+      ]
+    );
+
+    const cashFlow = insights.filter(insight => insight.title.startsWith('Cash Flow Optimization'));
+    expect(cashFlow.map(insight => insight.title)).toEqual(['Cash Flow Optimization (USD)']);
+    expect(cashFlow[0].data).toMatchObject({ currency: 'USD', totalReceivable: 100, totalReceived: 0 });
+    expect(insights.find(insight => insight.title === 'Payment Delay Pattern')?.data).toEqual([
+      { invoiceId: '1', customerId: 'A', amountDue: 100, currency: 'USD', daysLate: 10 }
+    ]);
+  });
+
+  test('should compare large invoices with the average in their currency', async () => {
+    const insights = await analyze([
+      ...['1', '2', '3', '4'].map(id => invoice(id, 10)),
+      invoice('large', 160),
+      ...['5', '6', '7', '8'].map(id => invoice(id, 10000, { currency: 'JPY' }))
+    ]);
+
+    const large = insights.filter(insight => insight.title.startsWith('Large Invoice Detection'));
+    expect(large.map(insight => insight.title)).toEqual(['Large Invoice Detection (USD)']);
+    expect(large[0].data).toEqual([
+      { invoiceNumber: 'large', customer: 'A', amount: 160, average: 40, multiplier: '4.00', currency: 'USD' }
+    ]);
+  });
+
+  test('should ignore cancelled invoices and their payments', async () => {
+    const past = new Date(Date.now() - 10.5 * DAY_MS);
+    const insights = await analyze(
+      [
+        invoice('valid', 100),
+        invoice('cancelled', 900, { dueDate: past, issueDate: new Date('2026-01-15T12:00:00Z'), status: 'cancelled' })
+      ],
+      [createTestPayment({ invoiceId: 'cancelled', amount: 900 })]
+    );
+    const find = (title: string) => insights.find(insight => insight.title === title);
+
+    expect(find('Top Customer Revenue Analysis (USD)')?.data).toEqual([{ customer: 'Customer A', revenue: 100, currency: 'USD' }]);
+    expect(find('Monthly Revenue Trend (USD)')).toBeUndefined();
+    expect(find('Overdue Invoice Alert')).toBeUndefined();
+    expect(find('Payment Delay Pattern')).toBeUndefined();
+    expect(find('Cash Flow Optimization (USD)')?.data).toMatchObject({ totalReceivable: 100, totalReceived: 0 });
   });
 });

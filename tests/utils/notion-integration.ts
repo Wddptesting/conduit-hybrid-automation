@@ -38,17 +38,20 @@ export class NotionIntegration {
   }
 
   /**
-   * Analyze billing data and generate AI insights
+   * Analyze billing data and generate AI insights.
+   * Amounts are never added across currencies and cancelled invoices are not counted as revenue or debt.
    */
   async analyzeBillingData(invoices: Invoice[], customers: Customer[], payments: Payment[]): Promise<NotionInsight[]> {
     const insights: NotionInsight[] = [];
+    const billableInvoices = invoices.filter(invoice => invoice.status !== 'cancelled');
 
     // Analyze buying trends
-    const buyingTrends = this.analyzeBuyingTrends(invoices, customers);
-    insights.push(...buyingTrends);
+    for (const [currency, currencyInvoices] of this.groupByCurrency(billableInvoices)) {
+      insights.push(...this.analyzeBuyingTrends(currencyInvoices, customers, currency));
+    }
 
     // Detect invoice anomalies
-    const anomalies = this.detectInvoiceAnomalies(invoices, payments);
+    const anomalies = this.detectInvoiceAnomalies(billableInvoices, payments);
     insights.push(...anomalies);
 
     // Generate recommendations
@@ -59,9 +62,9 @@ export class NotionIntegration {
   }
 
   /**
-   * Analyze customer buying patterns and trends
+   * Analyze customer buying patterns and trends for invoices in one currency
    */
-  private analyzeBuyingTrends(invoices: Invoice[], customers: Customer[]): NotionInsight[] {
+  private analyzeBuyingTrends(invoices: Invoice[], customers: Customer[], currency: string): NotionInsight[] {
     const insights: NotionInsight[] = [];
     
     // Calculate revenue by customer
@@ -78,13 +81,13 @@ export class NotionIntegration {
 
     if (sortedCustomers.length > 0) {
       insights.push({
-        title: 'Top Customer Revenue Analysis',
+        title: `Top Customer Revenue Analysis (${currency})`,
         type: 'trend',
         description: `Identified top ${sortedCustomers.length} revenue-generating customers`,
         data: sortedCustomers.map(([customerId, revenue]) => ({
           customer: customers.find(c => c.id === customerId)?.name || customerId,
           revenue: revenue,
-          currency: invoices.find(i => i.customerId === customerId)?.currency || 'USD'
+          currency
         })),
         timestamp: new Date(),
         priority: 'medium'
@@ -96,12 +99,13 @@ export class NotionIntegration {
     if (monthlyRevenue.length > 1) {
       const growthRate = this.calculateGrowthRate(monthlyRevenue);
       insights.push({
-        title: 'Monthly Revenue Trend',
+        title: `Monthly Revenue Trend (${currency})`,
         type: 'trend',
         description: growthRate === 0
           ? 'Revenue unchanged'
           : `Revenue ${growthRate > 0 ? 'growing' : 'declining'} at ${Math.abs(growthRate).toFixed(2)}% rate`,
         data: {
+          currency,
           monthlyData: monthlyRevenue,
           growthRate: growthRate,
           trend: growthRate === 0 ? 'flat' : growthRate > 0 ? 'upward' : 'downward'
@@ -140,23 +144,26 @@ export class NotionIntegration {
     }
 
     // Detect unusually large invoices
-    const averageInvoice = invoices.reduce((sum, inv) => sum + inv.total, 0) / invoices.length;
-    const largeInvoices = invoices.filter(inv => inv.total > averageInvoice * 3);
-    if (largeInvoices.length > 0) {
-      insights.push({
-        title: 'Large Invoice Detection',
-        type: 'anomaly',
-        description: `${largeInvoices.length} invoices are significantly larger than average`,
-        data: largeInvoices.map(invoice => ({
-          invoiceNumber: invoice.invoiceNumber,
-          customer: invoice.customerId,
-          amount: invoice.total,
-          average: averageInvoice,
-          multiplier: (invoice.total / averageInvoice).toFixed(2)
-        })),
-        timestamp: new Date(),
-        priority: 'medium'
-      });
+    for (const [currency, currencyInvoices] of this.groupByCurrency(invoices)) {
+      const averageInvoice = currencyInvoices.reduce((sum, inv) => sum + inv.total, 0) / currencyInvoices.length;
+      const largeInvoices = currencyInvoices.filter(inv => inv.total > averageInvoice * 3);
+      if (largeInvoices.length > 0) {
+        insights.push({
+          title: `Large Invoice Detection (${currency})`,
+          type: 'anomaly',
+          description: `${largeInvoices.length} invoices are significantly larger than average`,
+          data: largeInvoices.map(invoice => ({
+            invoiceNumber: invoice.invoiceNumber,
+            customer: invoice.customerId,
+            amount: invoice.total,
+            average: averageInvoice,
+            multiplier: (invoice.total / averageInvoice).toFixed(2),
+            currency
+          })),
+          timestamp: new Date(),
+          priority: 'medium'
+        });
+      }
     }
 
     // Detect payment delays
@@ -198,17 +205,23 @@ export class NotionIntegration {
       });
     }
 
-    // Cash flow optimization
-    const cashFlowInsights = this.analyzeCashFlow(invoices, payments);
-    if (cashFlowInsights) {
-      insights.push({
-        title: 'Cash Flow Optimization',
-        type: 'recommendation',
-        description: cashFlowInsights.description,
-        data: cashFlowInsights.data,
-        timestamp: new Date(),
-        priority: 'high'
-      });
+    // Cash flow optimization, without cancelled invoices and the payments for them
+    const cancelledIds = new Set(invoices.filter(inv => inv.status === 'cancelled').map(inv => inv.id));
+    const billableInvoices = invoices.filter(inv => !cancelledIds.has(inv.id));
+    const billablePayments = payments.filter(p => !cancelledIds.has(p.invoiceId));
+    for (const [currency, currencyInvoices] of this.groupByCurrency(billableInvoices)) {
+      const currencyPayments = billablePayments.filter(p => p.currency === currency);
+      const cashFlowInsights = this.analyzeCashFlow(currencyInvoices, currencyPayments);
+      if (cashFlowInsights) {
+        insights.push({
+          title: `Cash Flow Optimization (${currency})`,
+          type: 'recommendation',
+          description: cashFlowInsights.description,
+          data: { currency, ...cashFlowInsights.data },
+          timestamp: new Date(),
+          priority: 'high'
+        });
+      }
     }
 
     return insights;
@@ -280,6 +293,14 @@ export class NotionIntegration {
 
   // Helper methods
 
+  private groupByCurrency(invoices: Invoice[]): Map<string, Invoice[]> {
+    const groups = new Map<string, Invoice[]>();
+    invoices.forEach(invoice => {
+      groups.set(invoice.currency, [...(groups.get(invoice.currency) || []), invoice]);
+    });
+    return groups;
+  }
+
   private calculateMonthlyRevenue(invoices: Invoice[]): Array<{ month: string; revenue: number }> {
     const monthlyData = new Map<string, number>();
     
@@ -310,7 +331,9 @@ export class NotionIntegration {
     const delays: any[] = [];
     
     invoices.forEach(invoice => {
-      const invoicePayments = payments.filter(p => p.invoiceId === invoice.id && p.status === 'completed');
+      const invoicePayments = payments.filter(
+        p => p.invoiceId === invoice.id && p.status === 'completed' && p.currency === invoice.currency
+      );
       const totalPaid = invoicePayments.reduce((sum, p) => sum + p.amount, 0);
       
       if (totalPaid < invoice.total) {
@@ -320,6 +343,7 @@ export class NotionIntegration {
             invoiceId: invoice.id,
             customerId: invoice.customerId,
             amountDue: invoice.total - totalPaid,
+            currency: invoice.currency,
             daysLate: daysLate
           });
         }

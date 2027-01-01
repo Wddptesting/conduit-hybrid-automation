@@ -1,6 +1,6 @@
 # Billing Test Guide
 
-The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions, a rule-based insights module and 24 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
+The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions, a rule-based insights module and 28 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
 
 Status checked on 2027-01-01.
 
@@ -11,9 +11,9 @@ Status checked on 2027-01-01.
 | API tests in `billing-invoice.spec.ts` | 13 | `BillingClient` creates, reads, updates and lists invoices on the mock server |
 | Workflow tests in `billing-perfect-day.spec.ts` | 4 | Sequences of customer and invoice calls on the mock server |
 | Invoice validation in `billing-invoice.spec.ts` | 2 | `validateInvoice()` accepts a valid invoice and rejects an invalid one |
-| Insights in `billing-insights.spec.ts` | 5 | `analyzeBillingData()` calculates top customers, monthly trend, overdue invoices and collection rate from fixed data |
+| Insights in `billing-insights.spec.ts` | 9 | `analyzeBillingData()` calculates top customers, monthly trend, overdue and large invoices, payment delays and collection rate from fixed data, separately for each currency and without cancelled invoices |
 
-CI runs all 24 tests without retries.
+CI runs all 28 tests without retries.
 
 ### Mock server
 
@@ -30,7 +30,7 @@ The server:
 
 - `tests/billing-invoice.spec.ts` - 15 invoice tests
 - `tests/billing-perfect-day.spec.ts` - 4 workflow tests
-- `tests/billing-insights.spec.ts` - 5 insights tests
+- `tests/billing-insights.spec.ts` - 9 insights tests
 - `api/BillingClient.ts` - API client
 - `tests/models/BillingModels.ts` - TypeScript types
 - `tests/fixtures/billing-fixtures.ts` - sample data and factory functions
@@ -47,7 +47,7 @@ The server:
 # The same tests without the script
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts
 
-# The same 24 tests as CI
+# The same 28 tests as CI
 APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts tests/billing-insights.spec.ts --retries=0
 
 # One file
@@ -57,7 +57,7 @@ APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts --list
 ```
 
-The expected result of the full run is **24 passed**.
+The expected result of the full run is **28 passed**.
 
 Add `--debug` or `--headed` to the `npx playwright test` commands to debug a test.
 
@@ -111,5 +111,5 @@ There are no Billing tests for:
 - authentication, authorization, injection, XSS or rate limiting
 - visual regression or responsive layout (there is no Billing user interface)
 - `BillingClient` methods for payments, statistics, invoice PDF, notifications and health, or for updating and listing customers
-- insights about large invoices, payment delays and inactive customers, or sending insights to Notion
+- insights about inactive customers, or sending insights to Notion
 - a real end-to-end workflow
