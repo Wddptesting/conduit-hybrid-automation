@@ -253,11 +253,20 @@ function isValidEmail(email: string): boolean {
 }
 
 /**
- * Calculate invoice balance
+ * Calculate the unpaid amount of an invoice from completed payments for it in the same currency.
+ * A cancelled invoice has no balance.
  */
 export function calculateInvoiceBalance(invoice: Invoice, payments: Payment[]): number {
+  if (invoice.status === 'cancelled') {
+    return 0;
+  }
+
   const totalPayments = payments
-    .filter(payment => payment.status === 'completed')
+    .filter(payment =>
+      payment.status === 'completed' &&
+      payment.invoiceId === invoice.id &&
+      payment.currency === invoice.currency
+    )
     .reduce((total, payment) => total + payment.amount, 0);
   
   return invoice.total - totalPayments;
@@ -267,7 +276,7 @@ export function calculateInvoiceBalance(invoice: Invoice, payments: Payment[]): 
  * Check if invoice is overdue
  */
 export function isInvoiceOverdue(invoice: Invoice): boolean {
-  if (invoice.status === 'paid' || invoice.status === 'completed') {
+  if (invoice.status === 'paid' || invoice.status === 'completed' || invoice.status === 'cancelled') {
     return false;
   }
 
@@ -310,16 +319,29 @@ export function hasOverdueInvoices(customerId: string, invoices: Invoice[]): boo
 }
 
 /**
- * Calculate customer balance
+ * Calculate customer balance for each currency, for example { USD: 100, EUR: 50 }.
+ * Cancelled invoices and the payments for them are ignored.
  */
-export function calculateCustomerBalance(customerId: string, invoices: Invoice[], payments: Payment[]): number {
+export function calculateCustomerBalance(customerId: string, invoices: Invoice[], payments: Payment[]): Record<string, number> {
   const customerInvoices = invoices.filter(invoice => invoice.customerId === customerId);
-  const customerPayments = payments.filter(payment => payment.customerId === customerId);
-  
-  const totalInvoiced = customerInvoices.reduce((total, invoice) => total + invoice.total, 0);
-  const totalPaid = customerPayments
-    .filter(payment => payment.status === 'completed')
-    .reduce((total, payment) => total + payment.amount, 0);
-  
-  return totalInvoiced - totalPaid;
+  const cancelledIds = new Set(customerInvoices.filter(invoice => invoice.status === 'cancelled').map(invoice => invoice.id));
+  const balances: Record<string, number> = {};
+
+  customerInvoices
+    .filter(invoice => !cancelledIds.has(invoice.id))
+    .forEach(invoice => {
+      balances[invoice.currency] = (balances[invoice.currency] || 0) + invoice.total;
+    });
+
+  payments
+    .filter(payment =>
+      payment.customerId === customerId &&
+      payment.status === 'completed' &&
+      !cancelledIds.has(payment.invoiceId)
+    )
+    .forEach(payment => {
+      balances[payment.currency] = (balances[payment.currency] || 0) - payment.amount;
+    });
+
+  return balances;
 }

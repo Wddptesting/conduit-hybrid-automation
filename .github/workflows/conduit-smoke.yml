@@ -66,7 +66,7 @@ jobs:
       - name: Run Postman API security tests
         run: npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off
 
-      - name: Run Billing client and insights tests without a real billing system
+      - name: Run Billing client, insights and utility tests without a real billing system
         env:
           APP_ENV: billing
         run: >-
@@ -74,6 +74,7 @@ jobs:
           tests/billing-invoice.spec.ts
           tests/billing-perfect-day.spec.ts
           tests/billing-insights.spec.ts
+          tests/billing-utils.spec.ts
           --retries=0
 
       - name: Show backend logs on failure

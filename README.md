@@ -6,8 +6,8 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 
 ## Current verified status
 
-- The repository contains **49 tests in 11 files** (`npx playwright test --list`).
-- **39 tests are verified both locally and in CI**: **6 Conduit smoke tests**, **5 API security tests** (`tests/security-api.spec.ts`) and **28 Billing tests**. The Billing tests check `BillingClient` against a local mock server, `validateInvoice()` and the calculations in `notion-integration.ts`, not a real billing system. The remaining **10 tests** are not part of CI, and 9 of them are disabled (see [Limitations](#limitations)).
+- The repository contains **52 tests in 12 files** (`npx playwright test --list`).
+- **42 tests are verified both locally and in CI**: **6 Conduit smoke tests**, **5 API security tests** (`tests/security-api.spec.ts`) and **31 Billing tests**. The Billing tests check `BillingClient` against a local mock server, `validateInvoice()` and the calculations in `billing-utils.ts` and `notion-integration.ts`, not a real billing system. The remaining **10 tests** are not part of CI, and 9 of them are disabled (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -41,7 +41,7 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
   5. Run the 6 smoke tests (command below).
   6. Run the 5 API security tests (`npx playwright test tests/security-api.spec.ts`).
   7. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off`).
-  8. Run 28 Billing tests without a real billing system, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
+  8. Run 31 Billing tests without a real billing system, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
   9. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
   10. Always: `docker compose down -v`.
 - Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`, except for the Billing step.
@@ -101,7 +101,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ```
 conduit-hybrid-automation/
-├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman) + 28 Billing
+├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman) + 31 Billing
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype

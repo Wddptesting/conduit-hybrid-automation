@@ -1,6 +1,6 @@
 # Billing Test Guide
 
-The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions, a rule-based insights module and 28 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
+The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions, a rule-based insights module and 31 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
 
 Status checked on 2027-01-01.
 
@@ -12,8 +12,9 @@ Status checked on 2027-01-01.
 | Workflow tests in `billing-perfect-day.spec.ts` | 4 | Sequences of customer and invoice calls on the mock server |
 | Invoice validation in `billing-invoice.spec.ts` | 2 | `validateInvoice()` accepts a valid invoice and rejects an invalid one |
 | Insights in `billing-insights.spec.ts` | 9 | `analyzeBillingData()` calculates top customers, monthly trend, overdue and large invoices, payment delays and collection rate from fixed data, separately for each currency and without cancelled invoices |
+| Utilities in `billing-utils.spec.ts` | 3 | Overdue status, invoice balance and customer balance for each currency, without cancelled invoices |
 
-CI runs all 28 tests without retries.
+CI runs all 31 tests without retries.
 
 ### Mock server
 
@@ -31,6 +32,7 @@ The server:
 - `tests/billing-invoice.spec.ts` - 15 invoice tests
 - `tests/billing-perfect-day.spec.ts` - 4 workflow tests
 - `tests/billing-insights.spec.ts` - 9 insights tests
+- `tests/billing-utils.spec.ts` - 3 utility tests
 - `api/BillingClient.ts` - API client
 - `tests/models/BillingModels.ts` - TypeScript types
 - `tests/fixtures/billing-fixtures.ts` - sample data and factory functions
@@ -47,8 +49,8 @@ The server:
 # The same tests without the script
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts
 
-# The same 28 tests as CI
-APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts tests/billing-insights.spec.ts --retries=0
+# The same 31 tests as CI
+APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts tests/billing-insights.spec.ts tests/billing-utils.spec.ts --retries=0
 
 # One file
 APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
@@ -57,7 +59,7 @@ APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts --list
 ```
 
-The expected result of the full run is **28 passed**.
+The expected result of the full run is **31 passed**.
 
 Add `--debug` or `--headed` to the `npx playwright test` commands to debug a test.
 
