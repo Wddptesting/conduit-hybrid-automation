@@ -94,7 +94,6 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 - **XSS and visual regression are not verified in CI.** The `article-visual` test is disabled (`test.fixme`): the external site it opens is no longer available, and its only snapshot (`article-page-chromium-darwin.png`, macOS) shows a Cloudflare error page instead of an article.
 - The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
 - Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
-- `backend-app` (a separate Git checkout of the RealWorld Node/Express/Prisma example) is **not used by `docker-compose.yml`**, and how it should be included in this repository is not settled yet.
 - The `Dockerfile` used by the `playwright` Docker service pins Playwright v1.66.1, matching the version locked in `package-lock.json`. Update both together. CI does not use this image. Its default command runs only `article-visual`, which is disabled, so it reports 1 skipped test and verifies nothing.
 
 ## Project structure
@@ -103,7 +102,6 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 conduit-hybrid-automation/
 ├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman)
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
-├── backend-app/                         # Separate RealWorld checkout, not used by docker-compose.yml
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
 │   ├── clean-environment-run-2026-12-27.md  # Record and commands: smoke tests on an empty database

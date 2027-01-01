@@ -7,3 +7,6 @@ playwright-report/
 .env
 *.log
 debug_error.png
+
+# Local RealWorld checkout, not part of this repository
+/backend-app/
