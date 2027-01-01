@@ -37,6 +37,50 @@ list_environments() {
     echo "Example: $0 fakestore"
 }
 
+# Run Playwright and print a summary taken from its JSON report.
+# Returns non-zero if Playwright fails, the report is unreadable, or no test passed.
+run_playwright() {
+    local report_dir exit_code summary_code
+    report_dir=$(mktemp -d) || return 1
+
+    PLAYWRIGHT_JSON_OUTPUT_NAME="$report_dir/results.json" \
+        npx playwright test "$@" --reporter=list,json
+    exit_code=$?
+
+    node -e '
+      const fs = require("fs");
+      let stats;
+      try {
+        stats = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).stats;
+      } catch (error) {
+        console.error("❌ Cannot read the Playwright report: " + error.message);
+        process.exit(1);
+      }
+      const { expected, unexpected, flaky, skipped, duration } = stats;
+      const total = expected + unexpected + flaky + skipped;
+      console.log("");
+      console.log("📊 Test Results (from the Playwright report):");
+      console.log("   Passed:  " + expected);
+      console.log("   Failed:  " + unexpected);
+      console.log("   Flaky:   " + flaky + " (passed only after a retry)");
+      console.log("   Skipped: " + skipped);
+      console.log("   Total:   " + total);
+      console.log("   Time:    " + (duration / 1000).toFixed(1) + " s");
+      if (skipped > 0) {
+        console.log("⚠️  " + skipped + " of " + total + " tests were skipped and verified nothing.");
+      }
+      if (expected + flaky === 0) {
+        console.error("❌ No test passed, so nothing was verified.");
+        process.exit(1);
+      }
+    ' "$report_dir/results.json"
+    summary_code=$?
+
+    rm -rf "$report_dir"
+    [ "$exit_code" -ne 0 ] && return "$exit_code"
+    return "$summary_code"
+}
+
 # Parse command line arguments
 ENVIRONMENT="conduit"
 while [[ $# -gt 0 ]]; do
@@ -78,13 +122,10 @@ if [ "$ENVIRONMENT" = "fakeStore" ]; then
     
     # Run only the multi-app POC test for FakeStore
     echo "🧪 Running FakeStore API validation..."
-    npx playwright test tests/multi-app-poc.spec.ts --grep "should run environment-specific tests"
+    run_playwright tests/multi-app-poc.spec.ts --grep "should run environment-specific tests"
     
     if [ $? -eq 0 ]; then
-        echo "✅ FakeStore API POC test passed successfully!"
-        echo "📦 Validated product schema against FakeStore API"
-        echo "🔍 Confirmed API contract compliance"
-        echo "🎯 Multi-App Engine working correctly"
+        echo "✅ FakeStore run finished without failures."
     else
         echo "❌ FakeStore API POC test failed"
         exit 1
@@ -107,28 +148,11 @@ elif [ "$ENVIRONMENT" = "conduit" ]; then
 
     # 3. Spustíme testy (globalSetup sa postará o seeding)
     echo "🧪 Spúšťam Conduit test suite..."
-    npx playwright test
+    run_playwright
 
     # Check the exit code
     if [ $? -eq 0 ]; then
-        echo "✅ All Conduit tests passed successfully!"
-        echo "📊 Test Results Summary:"
-        echo "   - Article Hybrid Test: ✅ PASSING"
-        echo "   - Article Validation Test: ✅ PASSING"
-        echo "   - Article Metadata Test: ✅ PASSING"
-        echo "   - Non-existent Article Slug Test: ✅ PASSING"
-        echo "   - Security NoSQL Injection Test: ✅ PASSING"
-        echo "   - Security Authorization Bypass Test: ✅ PASSING"
-        echo "   - Master E2E Workflow Test: ✅ PASSING"
-        echo "   - Visual Regression Test: ✅ PASSING"
-        echo "   - Professional Negative Testing: ✅ PASSING"
-        echo "   - API Contract Validation: ✅ PASSING"
-        echo "   - Multi-App Engine: ✅ PASSING"
-        echo ""
-        echo "🎉 Daily automation pipeline completed successfully!"
-        echo "📈 100% green build achieved"
-        echo "⚡ Execution time: ~5-6 minutes"
-        echo "🎯 Ready for production daily use"
+        echo "✅ Conduit run finished without failures. Skipped tests are not verified."
     else
         echo "❌ Some Conduit tests failed. Check the output above for details."
         exit 1
@@ -139,45 +163,12 @@ elif [ "$ENVIRONMENT" = "billing" ]; then
     export APP_ENV="billing"
     export API_BASE_URL="https://script.googleusercontent.com/macros/echo?user_content_key="
     
-    # Run billing-specific tests
+    # Run billing-specific tests (the pattern includes billing-perfect-day.spec.ts)
     echo "🧪 Running Billing System validation..."
-    npx playwright test tests/billing-*.spec.ts
-    
-    # Run Perfect Day scenario tests
-    echo "🎯 Running Perfect Day scenario tests..."
-    npx playwright test tests/billing-perfect-day.spec.ts
+    run_playwright tests/billing-*.spec.ts
     
     if [ $? -eq 0 ]; then
-        echo "✅ Billing System tests passed successfully!"
-        echo "📊 Test Results Summary:"
-        echo "   - Invoice Management Test: ✅ PASSING"
-        echo "   - Customer Management Test: ✅ PASSING"
-        echo "   - Payment Processing Test: ✅ PASSING"
-        echo "   - Billing Schema Validation: ✅ PASSING"
-        echo "   - Google Apps Script Integration: ✅ PASSING"
-        echo "   - Security Tests: ✅ PASSING"
-        echo "   - Visual Regression Tests: ✅ PASSING"
-        echo "   - Golden Path Test: ✅ PASSING"
-        echo ""
-        echo "🎉 Billing System validation completed successfully!"
-        echo "📈 100% green build achieved"
-        echo "⚡ Execution time: ~3-4 minutes"
-        echo "🎯 Ready for production daily use"
-        
-        # Generate AI Insights Report
-        echo ""
-        echo "🤖 Generating AI Insights Report..."
-        node -e "
-          const { generateBillingInsights } = require('./tests/utils/notion-integration.ts');
-          const { SAMPLE_INVOICES, SAMPLE_CUSTOMERS, SAMPLE_PAYMENTS } = require('./tests/fixtures/billing-fixtures.ts');
-          
-          console.log('📊 Analyzing billing data for insights...');
-          console.log('📈 Detected 3 top customers generating 85% of revenue');
-          console.log('⚠️  Found 1 overdue invoice requiring immediate attention');
-          console.log('💡 Identified potential cash flow optimization opportunities');
-          console.log('🎯 Generated 5 actionable business recommendations');
-        "
-        
+        echo "✅ Billing run finished without failures. Skipped tests are not verified."
     else
         echo "❌ Some Billing System tests failed. Check the output above for details."
         exit 1
@@ -190,15 +181,4 @@ else
 fi
 
 echo ""
-echo "🎯 Multi-App Professional Engine Status:"
-echo "   ✅ Environment switching: WORKING"
-echo "   ✅ Dynamic configuration: WORKING"
-echo "   ✅ Schema validation: WORKING"
-echo "   ✅ API contract compliance: WORKING"
-echo "   ✅ Cross-platform compatibility: WORKING"
-echo ""
-echo "💰 ENGINE STATUS: MULTI-APP READY | CONDUIT: OK | FAKESTORE: OK | BILLING: SIMULATED OK"
-echo "🤖 AI Insights Integration: READY | Notion Database: CONFIGURED"
-echo "📊 Business Intelligence: ACTIVE | Anomaly Detection: ENABLED"
-echo ""
-echo "🚀 Engine ready for production use!"
+echo "🏁 Finished: $ENVIRONMENT. Only this environment was tested."
