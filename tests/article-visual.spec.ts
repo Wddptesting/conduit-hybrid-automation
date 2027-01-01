@@ -39,7 +39,15 @@ test.describe('Article Visual Regression Test', () => {
     }
   });
 
-  test('should match visual snapshot of article page', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available, and the stored macOS snapshot shows
+  // a Cloudflare "Error 1016" page instead of an article. Before re-enabling, point the test
+  // at a working frontend, use fixed article data and create a new snapshot.
+  test.fixme('should match visual snapshot of article page', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available and the stored snapshot shows an error page'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Set up authentication by injecting JWT token into LocalStorage
     await page.addInitScript((token: string) => {
       localStorage.setItem('jwt', token);
