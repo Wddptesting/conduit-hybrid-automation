@@ -5,7 +5,7 @@
  * Provides methods for managing invoices, customers, and payments.
  */
 
-import { Invoice, Customer, Payment } from '../models/BillingModels';
+import { Invoice, Customer, Payment } from '../tests/models/BillingModels';
 
 export interface ApiResponse<T> {
   status: number;

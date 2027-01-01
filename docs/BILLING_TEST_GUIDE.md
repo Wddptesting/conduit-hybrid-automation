@@ -93,7 +93,7 @@ const result = validateInvoice(invoice); // { isValid: true, errors: [] }
 - The default address ends with `?user_content_key=`. Paths such as `/invoices` are appended to that query parameter, so they do not form real endpoints.
 - `setAuth(token)` adds an `Authorization: Bearer` header. No test uses it.
 - Every method returns `{ status, data, message? }`. Network and JSON parsing errors are returned as status `500`, so a `500` does not always come from the server.
-- The client imports its types from `../models/BillingModels`, which does not exist at that path. Playwright still runs the tests because type-only imports are removed, but a TypeScript type check reports an error.
+- The client imports its types from `tests/models/BillingModels.ts`. CI does not run a TypeScript type check. A strict check still reports one error in each of the two Billing spec files, both inside disabled tests.
 
 ## Not covered
 
