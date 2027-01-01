@@ -98,14 +98,16 @@ export class NotionIntegration {
       insights.push({
         title: 'Monthly Revenue Trend',
         type: 'trend',
-        description: `Revenue ${growthRate > 0 ? 'growing' : 'declining'} at ${Math.abs(growthRate).toFixed(2)}% rate`,
+        description: growthRate === 0
+          ? 'Revenue unchanged'
+          : `Revenue ${growthRate > 0 ? 'growing' : 'declining'} at ${Math.abs(growthRate).toFixed(2)}% rate`,
         data: {
           monthlyData: monthlyRevenue,
           growthRate: growthRate,
-          trend: growthRate > 0 ? 'upward' : 'downward'
+          trend: growthRate === 0 ? 'flat' : growthRate > 0 ? 'upward' : 'downward'
         },
         timestamp: new Date(),
-        priority: growthRate > 0 ? 'low' : 'high'
+        priority: growthRate >= 0 ? 'low' : 'high'
       });
     }
 
