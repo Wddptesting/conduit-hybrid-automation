@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Conduit API Security Tests",
-    "description": "5 API security test groups for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token currently returns 403 (recorded finding vs expected 401), (4) DELETE with a missing, invalid, forged or expired token is rejected and the article remains, (5) valid token on GET /api/user currently returns 404 (recorded finding vs expected 200). Run the whole collection in order. jwtSecret must match JWT_SECRET of the backend; the default is the public local value from docker-compose.yml.",
+    "description": "5 API security test groups for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token returns 401, (4) DELETE with a missing, invalid, forged or expired token is rejected and the article remains, (5) valid token on GET /api/user returns its user. Run the whole collection in order. jwtSecret must match JWT_SECRET of the backend; the default is the public local value from docker-compose.yml.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -274,10 +274,10 @@
       ]
     },
     {
-      "name": "3. Invalid token (currently 403; finding vs expected 401)",
+      "name": "3. Invalid token (401)",
       "item": [
         {
-          "name": "3a. GET /api/user with invalid token returns 403 (finding vs expected 401)",
+          "name": "3a. GET /api/user with invalid token returns 401",
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Token invalid.jwt.token" }],
@@ -289,9 +289,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// Finding: simple-backend/server.js:44 returns 403 instead of 401 for an invalid/expired token.",
-                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
-                  "  pm.response.to.have.status(403);",
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
                   "});",
                   "pm.test(\"Error says invalid or expired token\", function () {",
                   "  const json = pm.response.json();",
@@ -303,7 +302,7 @@
           ]
         },
         {
-          "name": "3b. POST /api/articles with invalid token returns 403 (finding vs expected 401)",
+          "name": "3b. POST /api/articles with invalid token returns 401",
           "request": {
             "method": "POST",
             "header": [
@@ -322,9 +321,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// Finding: simple-backend/server.js:44 returns 403 instead of 401 for an invalid/expired token.",
-                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
-                  "  pm.response.to.have.status(403);",
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
                   "});",
                   "pm.test(\"Error says invalid or expired token\", function () {",
                   "  const json = pm.response.json();",
@@ -434,7 +432,7 @@
           ]
         },
         {
-          "name": "4d. DELETE with invalid token returns 403 (finding vs expected 401)",
+          "name": "4d. DELETE with invalid token returns 401",
           "request": {
             "method": "DELETE",
             "header": [
@@ -451,8 +449,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Current backend returns 403 (finding: expected 401)\", function () {",
-                  "  pm.response.to.have.status(403);",
+                  "pm.test(\"Status code is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
                   "});",
                   "pm.test(\"Error message matches\", function () {",
                   "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
@@ -485,7 +483,7 @@
           ]
         },
         {
-          "name": "4f. DELETE with forged token (wrong key) returns 403 (finding vs expected 401)",
+          "name": "4f. DELETE with forged token (wrong key) returns 401",
           "request": {
             "method": "DELETE",
             "header": [
@@ -522,8 +520,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Forged token rejected with 403 (finding: expected 401)\", function () {",
-                  "  pm.response.to.have.status(403);",
+                  "pm.test(\"Forged token rejected with 401\", function () {",
+                  "  pm.response.to.have.status(401);",
                   "});",
                   "pm.test(\"Error message matches\", function () {",
                   "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
@@ -608,7 +606,7 @@
           ]
         },
         {
-          "name": "4i. DELETE with expired token returns 403 (finding vs expected 401)",
+          "name": "4i. DELETE with expired token returns 401",
           "request": {
             "method": "DELETE",
             "header": [
@@ -645,8 +643,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expired token rejected with 403 (finding: expected 401)\", function () {",
-                  "  pm.response.to.have.status(403);",
+                  "pm.test(\"Expired token rejected with 401\", function () {",
+                  "  pm.response.to.have.status(401);",
                   "});",
                   "pm.test(\"Error message matches\", function () {",
                   "  pm.expect(pm.response.json().error).to.eql(\"Invalid or expired token\");",
@@ -707,10 +705,10 @@
       ]
     },
     {
-      "name": "5. Valid token on GET /api/user (currently 404; finding vs expected 200)",
+      "name": "5. Valid token on GET /api/user (200)",
       "item": [
         {
-          "name": "5a. GET /api/user with valid token returns 404 (finding vs expected 200)",
+          "name": "5a. GET /api/user with valid token returns its user",
           "request": {
             "method": "GET",
             "header": [
@@ -727,12 +725,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// Finding: simple-backend/server.js:147 compares ObjectId _id with the string id from the JWT.",
-                  "pm.test(\"Current backend returns 404 (finding: expected 200)\", function () {",
-                  "  pm.response.to.have.status(404);",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Error message matches\", function () {",
-                  "  pm.expect(pm.response.json().error).to.eql(\"User not found\");",
+                  "pm.test(\"Response contains User A\", function () {",
+                  "  pm.expect(pm.response.json().user.username).to.eql(pm.collectionVariables.get(\"userAUsername\"));",
                   "});"
                 ]
               }

@@ -15,7 +15,7 @@ function readClaims(token: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 }
 
-async function registerUser(request: APIRequestContext, label: string): Promise<string> {
+async function registerUser(request: APIRequestContext, label: string): Promise<{ username: string; email: string; token: string }> {
   const unique = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const res = await request.post(`${baseURL}/api/users`, {
     data: {
@@ -27,7 +27,7 @@ async function registerUser(request: APIRequestContext, label: string): Promise<
     }
   });
   expect(res.status(), await res.text()).toBe(201);
-  return (await res.json()).user.token;
+  return (await res.json()).user;
 }
 
 test.describe('Conduit API Security Tests', () => {
@@ -117,13 +117,11 @@ test.describe('Conduit API Security Tests', () => {
     expect(cleanupStatus, 'Author can delete own article').toBe(204);
   });
 
-  test('Invalid token currently returns 403 (finding vs expected 401)', async ({ request }) => {
-    // Finding: simple-backend/server.js:44 returns 403 ("Invalid or expired token")
-    // instead of 401 Unauthorized when JWT verification fails.
+  test('Invalid token should return 401', async ({ request }) => {
     const userRes = await request.get(`${baseURL}/api/user`, {
       headers: { Authorization: 'Token invalid.jwt.token' }
     });
-    expect(userRes.status(), await userRes.text()).toBe(403);
+    expect(userRes.status(), await userRes.text()).toBe(401);
     expect((await userRes.json()).error).toBe('Invalid or expired token');
 
     const articleRes = await request.post(`${baseURL}/api/articles`, {
@@ -137,12 +135,12 @@ test.describe('Conduit API Security Tests', () => {
         }
       }
     });
-    expect(articleRes.status(), await articleRes.text()).toBe(403);
+    expect(articleRes.status(), await articleRes.text()).toBe(401);
     expect((await articleRes.json()).error).toBe('Invalid or expired token');
   });
 
   test('DELETE with missing, invalid, forged or expired token must not delete the article', async ({ request }) => {
-    const ownerToken = await registerUser(request, 'owner');
+    const { token: ownerToken } = await registerUser(request, 'owner');
     const createRes = await request.post(`${baseURL}/api/articles`, {
       headers: { Authorization: `Token ${ownerToken}` },
       data: {
@@ -164,12 +162,11 @@ test.describe('Conduit API Security Tests', () => {
     const signedToken = signToken(claims, jwtSecret);
     const expiredToken = signToken({ ...claims, iat: now - 7200, exp: now - 3600 }, jwtSecret);
 
-    // Finding: 403 is the current behavior for invalid, forged and expired tokens; expected 401
     const rejected = [
       { name: 'missing token', token: undefined, status: 401, error: 'Access token required' },
-      { name: 'invalid token', token: 'invalid.jwt.token', status: 403, error: 'Invalid or expired token' },
-      { name: 'forged token', token: forgedToken, status: 403, error: 'Invalid or expired token' },
-      { name: 'expired token', token: expiredToken, status: 403, error: 'Invalid or expired token' }
+      { name: 'invalid token', token: 'invalid.jwt.token', status: 401, error: 'Invalid or expired token' },
+      { name: 'forged token', token: forgedToken, status: 401, error: 'Invalid or expired token' },
+      { name: 'expired token', token: expiredToken, status: 401, error: 'Invalid or expired token' }
     ];
 
     let cleanupStatus: number | undefined;
@@ -204,13 +201,45 @@ test.describe('Conduit API Security Tests', () => {
     expect(cleanupStatus, 'Author can delete own article').toBe(204);
   });
 
-  test('Valid token on GET /api/user currently returns 404 (finding vs expected 200)', async ({ request }) => {
-    // Finding: simple-backend/server.js:147 compares ObjectId _id with the string id from the JWT.
-    const token = await registerUser(request, 'current');
+  test('Valid token on GET /api/user should return its user', async ({ request }) => {
+    const user = await registerUser(request, 'current');
+    await registerUser(request, 'other');
+
     const res = await request.get(`${baseURL}/api/user`, {
-      headers: { Authorization: `Token ${token}` }
+      headers: { Authorization: `Token ${user.token}` }
     });
-    expect(res.status(), await res.text()).toBe(404);
-    expect((await res.json()).error).toBe('User not found');
+    expect(res.status(), await res.text()).toBe(200);
+    expect((await res.json()).user).toMatchObject({ username: user.username, email: user.email });
+  });
+
+  test('Article should show its author in the list and in the detail', async ({ request }) => {
+    const author = await registerUser(request, 'author');
+    const headers = { Authorization: `Token ${author.token}` };
+    const createRes = await request.post(`${baseURL}/api/articles`, {
+      headers,
+      data: {
+        article: {
+          title: `Author Article ${author.username}`,
+          description: 'Checks the author name',
+          body: 'The author must not be unknown'
+        }
+      }
+    });
+    expect(createRes.status(), await createRes.text()).toBe(201);
+    const slug: string = (await createRes.json()).article.slug;
+
+    let cleanupStatus: number | undefined;
+    try {
+      const detail = await request.get(`${baseURL}/api/articles/${slug}`);
+      expect((await detail.json()).article.author.username).toBe(author.username);
+
+      const list = await request.get(`${baseURL}/api/articles`);
+      const listed = (await list.json()).articles.find((article: { slug: string }) => article.slug === slug);
+      expect(listed?.author.username).toBe(author.username);
+    } finally {
+      // Asserted below so it cannot hide a failure from the try block
+      cleanupStatus = (await request.delete(`${baseURL}/api/articles/${slug}`, { headers })).status();
+    }
+    expect(cleanupStatus, 'Author can delete own article').toBe(204);
   });
 });

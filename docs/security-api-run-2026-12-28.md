@@ -65,6 +65,8 @@ exit code 0
 
 ## Findings
 
+> **Update 2027-01-01:** findings 1, 2 and 3 were fixed after these runs and both suites now check the correct behavior. The public JWT key is not fixed yet. The results below describe the original runs.
+
 1. **Invalid token returns `403` instead of expected `401`:** In `simple-backend/server.js` (`authenticateToken`, line 44), failed JWT verification returns HTTP `403 Forbidden` (`{ "error": "Invalid or expired token" }`) instead of `401 Unauthorized`. Both test suites verify the current `403` response and record it as a finding against the expected `401`.
 2. **Article author returned as `unknown`:** On `GET /api/articles` and `GET /api/articles/:slug`, `simple-backend/server.js` looks up the author with `users.findOne({ _id: article.authorId })`, comparing a MongoDB `ObjectId` against the string `authorId` stored from the JWT (`req.user.id`). Because the lookup does not match, the backend falls back to `author.username: "unknown"`.
 3. **`GET /api/user` returns `404` for a valid token:** For the same `ObjectId` vs string `req.user.id` mismatch in `users.findOne({ _id: req.user.id })`, calling `GET /api/user` with a valid JWT returns HTTP `404 Not Found` (`{ "error": "User not found" }`).

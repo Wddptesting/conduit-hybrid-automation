@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { MongoClient } = require('mongodb');
+const { MongoClient, ObjectId } = require('mongodb');
 require('dotenv').config();
 
 const app = express();
@@ -41,11 +41,16 @@ function authenticateToken(req, res, next) {
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
     if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
+      return res.status(401).json({ error: 'Invalid or expired token' });
     }
     req.user = user;
     next();
   });
+}
+
+// Tokens and articles store the user ID as a string, MongoDB stores it as an ObjectId.
+function findUserById(id) {
+  return ObjectId.isValid(id) ? db.collection('users').findOne({ _id: new ObjectId(id) }) : null;
 }
 
 // Input validation helper
@@ -143,8 +148,7 @@ app.post('/api/users/login', async (req, res) => {
 // Get current user
 app.get('/api/user', authenticateToken, async (req, res) => {
   try {
-    const users = db.collection('users');
-    const user = await users.findOne({ _id: req.user.id });
+    const user = await findUserById(req.user.id);
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -226,12 +230,11 @@ app.post('/api/articles', authenticateToken, async (req, res) => {
 app.get('/api/articles', async (req, res) => {
   try {
     const articles = db.collection('articles');
-    const users = db.collection('users');
     
     const result = await articles.find().sort({ createdAt: -1 }).limit(20).toArray();
     
     const articlesWithAuthors = await Promise.all(result.map(async (article) => {
-      const author = await users.findOne({ _id: article.authorId });
+      const author = await findUserById(article.authorId);
       return {
         slug: article.slug,
         title: article.title,
@@ -266,7 +269,6 @@ app.get('/api/articles/:slug', async (req, res) => {
   try {
     const { slug } = req.params;
     const articles = db.collection('articles');
-    const users = db.collection('users');
     
     const article = await articles.findOne({ slug });
     
@@ -274,7 +276,7 @@ app.get('/api/articles/:slug', async (req, res) => {
       return res.status(404).json({ error: 'Article not found' });
     }
     
-    const author = await users.findOne({ _id: article.authorId });
+    const author = await findUserById(article.authorId);
     
     res.json({
       article: {

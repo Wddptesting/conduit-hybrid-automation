@@ -6,8 +6,8 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 
 ## Current verified status
 
-- The repository contains **52 tests in 12 files** (`npx playwright test --list`).
-- **42 tests are verified both locally and in CI**: **6 Conduit smoke tests**, **5 API security tests** (`tests/security-api.spec.ts`) and **31 Billing tests**. The Billing tests check `BillingClient` against a local mock server, `validateInvoice()` and the calculations in `billing-utils.ts` and `notion-integration.ts`, not a real billing system. The remaining **10 tests** are not part of CI, and 9 of them are disabled (see [Limitations](#limitations)).
+- The repository contains **53 tests in 12 files** (`npx playwright test --list`).
+- **43 tests are verified both locally and in CI**: **6 Conduit smoke tests**, **6 API security tests** (`tests/security-api.spec.ts`) and **31 Billing tests**. The Billing tests check `BillingClient` against a local mock server, `validateInvoice()` and the calculations in `billing-utils.ts` and `notion-integration.ts`, not a real billing system. The remaining **10 tests** are not part of CI, and 9 of them are disabled (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -25,7 +25,7 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 - **Environment configuration**: the environment definitions in `tests/config/environment.config.ts` exist and have the expected fields. No network access is needed.
 - **Article schema**: articles returned by the local API (`GET /api/articles`) are validated against `tests/schemas/article-schema.json` and rendered in a locally generated test page.
 - **NoSQL operator rejection**: a login request with a MongoDB operator (`{ "$gt": "" }`) in the password or email field is rejected with HTTP **422**.
-- **Unauthorized article deletion**: deleting an article without a token returns HTTP **401**, deleting with an invalid token returns HTTP **403**, and the article still exists afterwards.
+- **Unauthorized article deletion**: deleting an article without a token returns HTTP **401**, deleting with an invalid token also returns HTTP **401**, and the article still exists afterwards.
 
 ## CI
 
@@ -39,7 +39,7 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
   3. `docker compose up -d --build mongodb backend`
   4. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
   5. Run the 6 smoke tests (command below).
-  6. Run the 5 API security tests (`npx playwright test tests/security-api.spec.ts`).
+  6. Run the 6 API security tests (`npx playwright test tests/security-api.spec.ts`).
   7. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off`).
   8. Run 31 Billing tests without a real billing system, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
   9. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
@@ -68,7 +68,7 @@ APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
   tests/multi-app-poc.spec.ts \
   --grep "NoSQL|Authorization Bypass|validate API data|metadata correctly|available environments|validate environment configuration"
 
-# Run the same 5 API security tests as CI
+# Run the same 6 API security tests as CI
 APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test tests/security-api.spec.ts
 ```
 
@@ -82,7 +82,7 @@ To run the same tests against an empty database without deleting existing data, 
 
 For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
 
-For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 5 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. Some of these tests assert known backend defects, so a passing run does not mean the backend is secure; the findings are listed in the record.
+For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 6 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. One known defect remains: the JWT key is public in `docker-compose.yml`, and both suites confirm that a token signed with it is accepted. A passing run therefore does not mean the backend is secure. The record describes the backend before the other findings were fixed.
 
 ## Limitations
 
@@ -101,7 +101,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ```
 conduit-hybrid-automation/
-├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman) + 31 Billing
+├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 6 Playwright security + Postman security (Newman) + 31 Billing
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
@@ -123,7 +123,7 @@ conduit-hybrid-automation/
 │   ├── utils/, fixtures/, models/       # Helpers, billing mock server, fixtures and models
 │   ├── global-setup.ts                  # Runs the seed script
 │   ├── test-utils.ts                    # Shared test helpers
-│   ├── security-api.spec.ts             # 5 Playwright API security tests
+│   ├── security-api.spec.ts             # 6 Playwright API security tests
 │   └── *.spec.ts                        # Other Playwright test files
 ├── docker-compose.yml                   # mongodb, backend, playwright services
 ├── docker-compose.clean.yml             # Override for a separate, empty test environment

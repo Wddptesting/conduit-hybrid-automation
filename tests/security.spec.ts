@@ -164,7 +164,7 @@ test.describe('Security Smoke Suite', () => {
       const badToken = await request.delete(`${baseURL}/api/articles/${slug}`, {
         headers: { Authorization: 'Token invalid.jwt.token' }
       });
-      expect(badToken.status(), await badToken.text()).toBe(403);
+      expect(badToken.status(), await badToken.text()).toBe(401);
 
       const stillThere = await request.get(`${baseURL}/api/articles/${slug}`);
       expect(stillThere.status(), await stillThere.text()).toBe(200);
