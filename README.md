@@ -94,7 +94,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 - The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
 - Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
 - `backend-app` (a separate Git checkout of the RealWorld Node/Express/Prisma example) is **not used by `docker-compose.yml`**, and how it should be included in this repository is not settled yet.
-- The `Dockerfile` used by the `playwright` Docker service pins Playwright v1.49.0, while `package.json` uses `@playwright/test` ^1.58.2. This mismatch does not affect the smoke tests, which do not use that service.
+- The `Dockerfile` used by the `playwright` Docker service pins Playwright v1.66.1, matching the version locked in `package-lock.json`. Update both together. CI does not use this image. Its default command runs `article-visual`, which currently fails because the external site it opens is no longer available.
 
 ## Project structure
 
@@ -137,7 +137,7 @@ conduit-hybrid-automation/
 
 From `package.json`:
 
-- `@playwright/test` ^1.58.2
+- `@playwright/test` ^1.66.1
 - `typescript` ^5.0.0
 
 ## License
