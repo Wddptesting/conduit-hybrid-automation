@@ -23,7 +23,8 @@ services:
     environment:
       - PORT=3000
       - DATABASE_URL=mongodb://mongodb:27017/realworld
-      - JWT_SECRET=your-secret-key-change-in-production
+      # Taken from the shell or .env. If empty, the backend generates a random key at every start.
+      - JWT_SECRET=${JWT_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:

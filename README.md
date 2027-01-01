@@ -36,14 +36,15 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
 - Steps:
   1. `npm ci`
   2. `npx playwright install --with-deps chromium`
-  3. `docker compose up -d --build mongodb backend`
-  4. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
-  5. Run the 6 smoke tests (command below).
-  6. Run the 6 API security tests (`npx playwright test tests/security-api.spec.ts`).
-  7. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off`).
-  8. Run 31 Billing tests without a real billing system, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
-  9. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
-  10. Always: `docker compose down -v`.
+  3. Generate a random JWT key for the run (`JWT_SECRET`, masked in the log).
+  4. `docker compose up -d --build mongodb backend`
+  5. Wait up to about 60 seconds for `http://localhost:3000/api/health`.
+  6. Run the 6 smoke tests (command below).
+  7. Run the 6 API security tests (`npx playwright test tests/security-api.spec.ts`).
+  8. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --env-var "jwtSecret=$JWT_SECRET" --color off`).
+  9. Run 31 Billing tests without a real billing system, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
+  10. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
+  11. Always: `docker compose down -v`.
 - Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`, except for the Billing step.
 - Retries follow `playwright.config.ts` (`retries: 2`), except for the Billing step, which uses `--retries=0`.
 
@@ -54,6 +55,9 @@ Requirements: Node.js (CI uses 22), Docker with Docker Compose.
 ```bash
 npm ci
 npx playwright install chromium
+
+# Random key shared by the backend and the security tests; run all commands in this terminal
+export JWT_SECRET="$(openssl rand -hex 32)"
 
 # Start only MongoDB and the local backend (simple-backend)
 docker compose up -d --build mongodb backend
@@ -70,7 +74,13 @@ APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test \
 
 # Run the same 6 API security tests as CI
 APP_ENV=conduit API_BASE_URL=http://localhost:3000 npx playwright test tests/security-api.spec.ts
+
+# Run the same Postman security collection as CI
+npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json \
+  --env-var "jwtSecret=$JWT_SECRET" --color off
 ```
+
+`JWT_SECRET` is optional for the backend. Without it, the backend generates a random key at every start, so users must log in again after a restart. The security tests need the key: without it, the Playwright test with signed tokens and the Postman collection fail.
 
 After local runs, stop the stack with `docker compose stop` so the backend does not keep port 3000 or restart with Docker.
 
@@ -82,7 +92,7 @@ To run the same tests against an empty database without deleting existing data, 
 
 For standalone Postman/Newman API smoke tests against `http://localhost:3000`, see `postman/conduit-api.postman_collection.json` and the [Postman API run record (2026-12-27)](docs/postman-api-run-2026-12-27.md).
 
-For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 6 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. One known defect remains: the JWT key is public in `docker-compose.yml`, and both suites confirm that a token signed with it is accepted. A passing run therefore does not mean the backend is secure. The record describes the backend before the other findings were fixed.
+For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 6 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. The Playwright suite also checks that a token signed with the former public JWT key is rejected. CI always sets its own key, so it does not check the random key that the backend generates without `JWT_SECRET`. A passing run does not mean the backend is secure: for example, the local MongoDB has no password and its port 27017 is published. The record describes the backend before its findings were fixed.
 
 ## Limitations
 

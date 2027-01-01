@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Conduit API Security Tests",
-    "description": "5 API security test groups for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token returns 401, (4) DELETE with a missing, invalid, forged or expired token is rejected and the article remains, (5) valid token on GET /api/user returns its user. Run the whole collection in order. jwtSecret must match JWT_SECRET of the backend; the default is the public local value from docker-compose.yml.",
+    "description": "5 API security test groups for Conduit local backend: (1) access without token returns 401, (2) foreign token cannot delete another user article and article remains, (3) invalid token returns 401, (4) DELETE with a missing, invalid, forged or expired token is rejected and the article remains, (5) valid token on GET /api/user returns its user. Run the whole collection in order. jwtSecret must match JWT_SECRET of the backend and has no default; pass it with --env-var or set it in a Postman environment.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,7 +16,6 @@
     { "key": "articleTitle", "value": "" },
     { "key": "articleSlug", "value": "" },
     { "key": "securitySlug", "value": "" },
-    { "key": "jwtSecret", "value": "your-secret-key-change-in-production" },
     { "key": "forgedToken", "value": "" },
     { "key": "signedToken", "value": "" },
     { "key": "expiredToken", "value": "" }
@@ -554,7 +553,7 @@
           ]
         },
         {
-          "name": "4h. Control - unexpired token signed with jwtSecret is accepted (finding: public key)",
+          "name": "4h. Control - unexpired token signed with jwtSecret is accepted",
           "request": {
             "method": "DELETE",
             "header": [
@@ -571,8 +570,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// Same claims, signed with the key published in docker-compose.yml.",
+                  "// Same claims, signed with the key of the backend.",
                   "const cryptoJs = require(\"crypto-js\");",
+                  "const jwtSecret = pm.variables.get(\"jwtSecret\");",
+                  "if (!jwtSecret) { throw new Error(\"Set jwtSecret to the JWT_SECRET of the backend\"); }",
                   "const toBase64Url = (words) => cryptoJs.enc.Base64.stringify(words).replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
                   "const encode = (value) => toBase64Url(cryptoJs.enc.Utf8.parse(JSON.stringify(value)));",
                   "const payloadA = pm.collectionVariables.get(\"tokenA\").split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
@@ -581,7 +582,7 @@
                   "claims.iat = now;",
                   "claims.exp = now + 3600;",
                   "const unsigned = encode({ alg: \"HS256\", typ: \"JWT\" }) + \".\" + encode(claims);",
-                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, pm.collectionVariables.get(\"jwtSecret\")));",
+                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, jwtSecret));",
                   "pm.collectionVariables.set(\"signedToken\", unsigned + \".\" + signature);"
                 ]
               }
@@ -593,7 +594,6 @@
                 "exec": [
                   "// 404 comes from the delete handler, so the token passed authentication.",
                   "// Proves that 4i fails because of expiry, not because of a wrong key.",
-                  "// Finding: the key is public in docker-compose.yml, so anyone can sign tokens.",
                   "pm.test(\"Token accepted, article not found (404)\", function () {",
                   "  pm.response.to.have.status(404);",
                   "});",
@@ -625,6 +625,8 @@
                 "exec": [
                   "// Claims of the article owner (User A), correct key, expired one hour ago.",
                   "const cryptoJs = require(\"crypto-js\");",
+                  "const jwtSecret = pm.variables.get(\"jwtSecret\");",
+                  "if (!jwtSecret) { throw new Error(\"Set jwtSecret to the JWT_SECRET of the backend\"); }",
                   "const toBase64Url = (words) => cryptoJs.enc.Base64.stringify(words).replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
                   "const encode = (value) => toBase64Url(cryptoJs.enc.Utf8.parse(JSON.stringify(value)));",
                   "const payloadA = pm.collectionVariables.get(\"tokenA\").split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
@@ -633,7 +635,7 @@
                   "claims.iat = now - 7200;",
                   "claims.exp = now - 3600;",
                   "const unsigned = encode({ alg: \"HS256\", typ: \"JWT\" }) + \".\" + encode(claims);",
-                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, pm.collectionVariables.get(\"jwtSecret\")));",
+                  "const signature = toBase64Url(cryptoJs.HmacSHA256(unsigned, jwtSecret));",
                   "pm.collectionVariables.set(\"expiredToken\", unsigned + \".\" + signature);"
                 ]
               }

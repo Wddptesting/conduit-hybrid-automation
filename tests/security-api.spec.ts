@@ -2,8 +2,10 @@ import { createHmac } from 'crypto';
 import { test, expect, APIRequestContext } from '@playwright/test';
 
 const baseURL = process.env.API_BASE_URL || 'http://localhost:3000';
-// Must match JWT_SECRET of the backend. The default is the public local value from docker-compose.yml.
-const jwtSecret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+// Must match JWT_SECRET of the backend. It has no default, so the key is never published here.
+const jwtSecret = process.env.JWT_SECRET || '';
+// Former default key. It stays public in the Git history, so the backend must reject it.
+const oldPublicKey = 'your-secret-key-change-in-production';
 
 function signToken(claims: Record<string, unknown>, key: string): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -140,6 +142,8 @@ test.describe('Conduit API Security Tests', () => {
   });
 
   test('DELETE with missing, invalid, forged or expired token must not delete the article', async ({ request }) => {
+    expect(jwtSecret, 'Set JWT_SECRET to the same value for the backend and for this test (see README)').not.toBe('');
+
     const { token: ownerToken } = await registerUser(request, 'owner');
     const createRes = await request.post(`${baseURL}/api/articles`, {
       headers: { Authorization: `Token ${ownerToken}` },
@@ -159,6 +163,7 @@ test.describe('Conduit API Security Tests', () => {
     const now = Math.floor(Date.now() / 1000);
     const claims = { ...readClaims(ownerToken), iat: now, exp: now + 3600 };
     const forgedToken = signToken(claims, 'wrong-key-used-only-by-this-test');
+    const oldKeyToken = signToken(claims, oldPublicKey);
     const signedToken = signToken(claims, jwtSecret);
     const expiredToken = signToken({ ...claims, iat: now - 7200, exp: now - 3600 }, jwtSecret);
 
@@ -166,6 +171,7 @@ test.describe('Conduit API Security Tests', () => {
       { name: 'missing token', token: undefined, status: 401, error: 'Access token required' },
       { name: 'invalid token', token: 'invalid.jwt.token', status: 401, error: 'Invalid or expired token' },
       { name: 'forged token', token: forgedToken, status: 401, error: 'Invalid or expired token' },
+      { name: 'token signed with the old public key', token: oldKeyToken, status: 401, error: 'Invalid or expired token' },
       { name: 'expired token', token: expiredToken, status: 401, error: 'Invalid or expired token' }
     ];
 
@@ -173,7 +179,6 @@ test.describe('Conduit API Security Tests', () => {
     try {
       // Control: an unexpired token signed with the same key is accepted (404 comes from the delete handler),
       // so the expired token is rejected because of expiry, not because of a wrong key.
-      // Finding: this key is public in docker-compose.yml, so anyone can sign tokens.
       const control = await request.delete(`${baseURL}/api/articles/no-such-article-${now}`, {
         headers: { Authorization: `Token ${signedToken}` }
       });
