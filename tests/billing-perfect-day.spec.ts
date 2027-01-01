@@ -1,185 +1,33 @@
 /**
  * Billing System Perfect Day Tests
  * 
- * Demonstrates the "Perfect Day" scenario with mocked responses.
- * Shows that the billing system works correctly even when external APIs are down.
+ * Runs the "Perfect Day" scenario through BillingClient against a local mock server.
+ * It does not verify a real billing system.
  */
 
 import { test, expect } from '@playwright/test';
 import { BillingClient } from '../api/BillingClient';
 import { 
-  SAMPLE_INVOICES, 
   SAMPLE_CUSTOMERS, 
   createTestInvoice, 
   createTestCustomer 
 } from './fixtures/billing-fixtures';
-
-// Disabled: page.route() mocks only browser requests, but BillingClient calls fetch() from Node,
-// so these tests send real requests to API_BASE_URL (by default script.googleusercontent.com).
-// Before re-enabling, mock the requests BillingClient really sends and check each test again.
-const MOCKS_NOT_APPLIED = {
-  annotation: {
-    type: 'issue',
-    description: 'page.route() does not intercept fetch() calls made by BillingClient, so real requests are sent'
-  }
-};
+import { BillingMockServer, startBillingMockServer } from './utils/billing-mock-server';
 
 test.describe('Billing System - Perfect Day Scenario', () => {
   let client: BillingClient;
+  let server: BillingMockServer;
 
-  test.beforeEach(async ({ page }) => {
-    client = new BillingClient();
-    
-    // Mock all API endpoints to simulate perfect operation
-    await page.route('**/invoices', async route => {
-      const request = route.request();
-      const method = request.method();
-      
-      if (method === 'POST') {
-        const body = JSON.parse(await request.postData() || '{}');
-        const mockInvoice = {
-          id: `inv_${Date.now()}`,
-          customerId: body.customerId,
-          invoiceNumber: `INV-${Date.now()}`,
-          issueDate: new Date().toISOString(),
-          dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          status: 'pending',
-          currency: body.currency || 'USD',
-          subtotal: body.subtotal || 100.00,
-          tax: body.tax || 10.00,
-          total: body.total || 110.00,
-          items: body.items || [{ description: 'Test Service', quantity: 1, unitPrice: 100.00, total: 100.00 }],
-          notes: body.notes || '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(mockInvoice)
-        });
-      } else if (method === 'GET') {
-        const url = new URL(request.url());
-        const status = url.searchParams.get('status');
-        const customerId = url.searchParams.get('customerId');
-        
-        let invoices = SAMPLE_INVOICES;
-        if (status) {
-          invoices = invoices.filter(inv => inv.status === status);
-        }
-        if (customerId) {
-          invoices = invoices.filter(inv => inv.customerId === customerId);
-        }
-        
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(invoices)
-        });
-      }
-    });
-
-    await page.route('**/invoices/*', async route => {
-      const request = route.request();
-      const method = request.method();
-      const url = new URL(request.url());
-      const invoiceId = url.pathname.split('/').pop();
-      
-      if (method === 'GET') {
-        const invoice = SAMPLE_INVOICES.find(inv => inv.id === invoiceId);
-        if (invoice) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(invoice)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Invoice not found' })
-          });
-        }
-      } else if (method === 'PUT') {
-        const body = JSON.parse(await request.postData() || '{}');
-        const existingInvoice = SAMPLE_INVOICES.find(inv => inv.id === invoiceId);
-        
-        if (existingInvoice) {
-          const updatedInvoice = { ...existingInvoice, ...body, updatedAt: new Date().toISOString() };
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(updatedInvoice)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Invoice not found' })
-          });
-        }
-      }
-    });
-
-    await page.route('**/customers', async route => {
-      const request = route.request();
-      const method = request.method();
-      
-      if (method === 'POST') {
-        const body = JSON.parse(await request.postData() || '{}');
-        const mockCustomer = {
-          id: `cust_${Date.now()}`,
-          name: body.name,
-          email: body.email,
-          address: body.address,
-          taxId: body.taxId || '',
-          currency: body.currency || 'USD',
-          status: body.status || 'active',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(mockCustomer)
-        });
-      } else if (method === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(SAMPLE_CUSTOMERS)
-        });
-      }
-    });
-
-    await page.route('**/customers/*', async route => {
-      const request = route.request();
-      const method = request.method();
-      const url = new URL(request.url());
-      const customerId = url.pathname.split('/').pop();
-      
-      if (method === 'GET') {
-        const customer = SAMPLE_CUSTOMERS.find(cust => cust.id === customerId);
-        if (customer) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(customer)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Customer not found' })
-          });
-        }
-      }
-    });
+  test.beforeEach(async () => {
+    server = await startBillingMockServer();
+    client = new BillingClient(server.url);
   });
 
-  test.fixme('🎯 Perfect Day: Complete Invoice Workflow', MOCKS_NOT_APPLIED, async () => {
+  test.afterEach(async () => {
+    await server.close();
+  });
+
+  test('🎯 Perfect Day: Complete Invoice Workflow', async () => {
     console.log('💰 Starting Perfect Day Invoice Workflow...');
     
     // 1. Create a new customer
@@ -236,12 +84,14 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log('✅ Invoice retrieved successfully');
 
     // 4. Update invoice status to paid
+    const paidAt = new Date();
     const paidInvoice = await client.updateInvoice(invoiceResponse.data.id, {
       status: 'paid',
-      paidAt: new Date().toISOString()
+      paidAt
     });
     expect(paidInvoice.status).toBe(200);
     expect(paidInvoice.data.status).toBe('paid');
+    expect(new Date(paidInvoice.data.paidAt!)).toEqual(paidAt);
     
     console.log('✅ Invoice status updated to paid');
 
@@ -251,7 +101,8 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     });
     expect(customerInvoices.status).toBe(200);
     expect(Array.isArray(customerInvoices.data)).toBe(true);
-    expect(customerInvoices.data.length).toBeGreaterThan(0);
+    // Only the invoice created above, already marked as paid
+    expect(customerInvoices.data.map(item => [item.id, item.status])).toEqual([[invoiceResponse.data.id, 'paid']]);
     
     console.log('✅ Customer invoices listed successfully');
 
@@ -259,13 +110,14 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     const retrievedCustomer = await client.getCustomer(customerResponse.data.id);
     expect(retrievedCustomer.status).toBe(200);
     expect(retrievedCustomer.data.id).toBe(customerResponse.data.id);
+    expect(retrievedCustomer.data.email).toBe('billing@perfectday.com');
     
     console.log('✅ Customer details retrieved successfully');
 
     console.log('🎉 Perfect Day Workflow Complete! All operations successful.');
   });
 
-  test.fixme('📊 Perfect Day: Data Validation and Totals', MOCKS_NOT_APPLIED, async () => {
+  test('📊 Perfect Day: Data Validation and Totals', async () => {
     console.log('🔍 Validating data integrity and calculations...');
     
     // Test with complex invoice
@@ -308,7 +160,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log(`📊 Invoice Summary: Subtotal: $${response.data.subtotal}, Tax: $${response.data.tax}, Total: $${response.data.total}`);
   });
 
-  test.fixme('🔄 Perfect Day: Status Transitions', MOCKS_NOT_APPLIED, async () => {
+  test('🔄 Perfect Day: Status Transitions', async () => {
     console.log('🔄 Testing invoice status transitions...');
     
     const testInvoice = createTestInvoice({
@@ -343,7 +195,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log(`📊 Status Flow: pending → paid → completed`);
   });
 
-  test.fixme('📈 Perfect Day: Bulk Operations', MOCKS_NOT_APPLIED, async () => {
+  test('📈 Perfect Day: Bulk Operations', async () => {
     console.log('📦 Testing bulk operations...');
     
     // Create multiple customers
@@ -387,7 +239,9 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     // List all invoices
     const allInvoices = await client.listInvoices();
     expect(allInvoices.status).toBe(200);
-    expect(allInvoices.data.length).toBeGreaterThanOrEqual(3);
+    const createdIds = invoiceResponses.map(response => response.data.id);
+    expect(new Set(createdIds).size).toBe(3);
+    expect(allInvoices.data.map(invoice => invoice.id)).toEqual(expect.arrayContaining(createdIds));
     
     console.log('✅ Bulk operations completed successfully');
     console.log(`📊 Created ${customerResponses.length} customers and ${invoiceResponses.length} invoices`);
