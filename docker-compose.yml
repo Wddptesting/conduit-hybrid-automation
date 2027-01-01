@@ -27,7 +27,8 @@ services:
       # Taken from the shell or .env. If empty, the backend generates a random key at every start.
       - JWT_SECRET=${JWT_SECRET:-}
     ports:
-      - "3000:3000"
+      # Local test backend, so only this computer may connect.
+      - "127.0.0.1:3000:3000"
     depends_on:
       - mongodb
     networks:
