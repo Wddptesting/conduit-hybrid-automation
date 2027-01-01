@@ -1,20 +1,17 @@
 import { test, expect, Page, Response } from '@playwright/test';
 import { AuthClient } from '../api/AuthClient';
-import { ArticleClient } from '../api/ArticleClient';
 import { Article } from '../models/Article';
 import { articleSchemaValidator } from './utils/schema-validator';
 
 test.describe('Article Validation Hybrid Test', () => {
   let authClient: AuthClient;
-  let articleClient: ArticleClient;
   let authToken: string;
   let pageArticlesResponse: Response;
 
   test.beforeEach(async ({ page }) => {
-    // Initialize API clients with local backend
+    // Initialize API client with local backend
     const localBaseURL = process.env.API_BASE_URL || 'http://localhost:3000';
     authClient = new AuthClient(localBaseURL);
-    articleClient = new ArticleClient(localBaseURL);
 
     // Log in via API to get authentication token
     console.log('🔐 Logging in via API...');
@@ -298,39 +295,5 @@ test.describe('Article Validation Hybrid Test', () => {
         }
       }
     }
-  });
-
-  test.skip('should allow clicking on articles to view details', async ({ page }) => {
-    console.log('📋 Fetching articles via API for navigation test...');
-    
-    // Fetch all articles via API
-    const articlesResponse = await articleClient.getArticles(authToken);
-    const articles = articlesResponse.articles;
-    
-    // Wait for articles to be visible on the page
-    await page.waitForSelector('.article-preview', { timeout: 10000 });
-    
-    // Test clicking on the first article
-    const firstArticlePreview = page.locator('.article-preview').first();
-    const firstArticleTitle = await firstArticlePreview.locator('h1').textContent();
-    
-    console.log(`🖱️ Clicking on article: "${firstArticleTitle}"`);
-    
-    // Click on the first article
-    await firstArticlePreview.click();
-    
-    // Wait for navigation to article detail page
-    await page.waitForLoadState('networkidle');
-    
-    // Verify we're on an article detail page (should have article content)
-    await expect(page.locator('article')).toBeVisible({ timeout: 5000 });
-    
-    // Verify the article title is displayed
-    const articleTitle = await page.locator('h1').textContent();
-    console.log(`📄 Article detail page title: "${articleTitle}"`);
-    
-    expect(articleTitle).toBe(firstArticleTitle);
-    
-    console.log('✅ Article navigation test passed!');
   });
 });

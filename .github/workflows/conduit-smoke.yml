@@ -73,7 +73,6 @@ jobs:
           npx playwright test
           tests/billing-invoice.spec.ts
           tests/billing-perfect-day.spec.ts
-          --grep-invert "AI Insights"
           --retries=0
 
       - name: Show backend logs on failure

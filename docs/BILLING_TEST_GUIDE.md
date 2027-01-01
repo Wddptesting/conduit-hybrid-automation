@@ -1,6 +1,6 @@
 # Billing Test Guide
 
-The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions and 20 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
+The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions and 19 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
 
 Status checked on 2027-01-01.
 
@@ -11,9 +11,8 @@ Status checked on 2027-01-01.
 | API tests in `billing-invoice.spec.ts` | 13 | `BillingClient` creates, reads, updates and lists invoices on the mock server |
 | Workflow tests in `billing-perfect-day.spec.ts` | 4 | Sequences of customer and invoice calls on the mock server |
 | Invoice validation in `billing-invoice.spec.ts` | 2 | `validateInvoice()` accepts a valid invoice and rejects an invalid one |
-| "AI Insights Ready" in `billing-perfect-day.spec.ts` | 1 | Nothing: it only prints fixed text and has no assertions |
 
-CI runs the first 19 tests without retries. It leaves out "AI Insights Ready".
+CI runs all 19 tests without retries.
 
 ### Mock server
 
@@ -29,7 +28,7 @@ The server:
 ## Files
 
 - `tests/billing-invoice.spec.ts` - 15 invoice tests
-- `tests/billing-perfect-day.spec.ts` - 4 workflow tests and "AI Insights Ready"
+- `tests/billing-perfect-day.spec.ts` - 4 workflow tests
 - `api/BillingClient.ts` - API client
 - `tests/models/BillingModels.ts` - TypeScript types
 - `tests/fixtures/billing-fixtures.ts` - sample data and factory functions
@@ -46,7 +45,7 @@ The server:
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts
 
 # The same 19 tests as CI
-APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts --grep-invert "AI Insights" --retries=0
+APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts --retries=0
 
 # One file
 APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
@@ -55,7 +54,7 @@ APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts --list
 ```
 
-The expected result of the full run is **20 passed**. One of them, "AI Insights Ready", verifies nothing.
+The expected result of the full run is **19 passed**.
 
 Add `--debug` or `--headed` to the `npx playwright test` commands to debug a test.
 
