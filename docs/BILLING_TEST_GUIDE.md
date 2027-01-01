@@ -1,6 +1,6 @@
 # Billing Test Guide
 
-The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions and 20 tests. Most of the tests are disabled, and no Billing backend is included.
+The Billing part of this repository is a **prototype**. It contains an API client, sample data, validation functions and 20 tests. The API tests run against a local mock server. No Billing backend is included, so they do not verify a real billing system.
 
 Status checked on 2027-01-01.
 
@@ -8,29 +8,32 @@ Status checked on 2027-01-01.
 
 | Tests | Count | What they verify |
 |---|---|---|
+| API tests in `billing-invoice.spec.ts` | 13 | `BillingClient` creates, reads, updates and lists invoices on the mock server |
+| Workflow tests in `billing-perfect-day.spec.ts` | 4 | Sequences of customer and invoice calls on the mock server |
 | Invoice validation in `billing-invoice.spec.ts` | 2 | `validateInvoice()` accepts a valid invoice and rejects an invalid one |
 | "AI Insights Ready" in `billing-perfect-day.spec.ts` | 1 | Nothing: it only prints fixed text and has no assertions |
-| Disabled with `test.fixme` | 17 | Nothing: they are skipped |
 
-Billing tests are not run in CI.
+CI runs the first 19 tests without retries. It leaves out "AI Insights Ready".
 
-### Why 17 tests are disabled
+### Mock server
 
-The tests mock the API with `page.route()`, which intercepts only requests made by the browser page. `BillingClient` calls `fetch()` from Node.js, so the mocks are never used and the tests send real requests, by default to `script.googleusercontent.com`.
+`BillingClient` calls `fetch()` from Node.js, which `page.route()` cannot intercept. The tests therefore start `tests/utils/billing-mock-server.ts`, an HTTP server on `127.0.0.1`, and pass its address to `new BillingClient(baseURL)`. Each test gets a new server with clean sample data, and no request leaves the machine.
 
-Before re-enabling them:
+The server:
 
-1. Mock the requests that `BillingClient` really sends, for example with a local HTTP server whose address is passed to `new BillingClient(baseURL)`.
-2. Confirm that no request leaves the machine.
-3. Check each test again. Working mocks alone do not make all of them pass.
+- stores created and updated records in memory
+- filters lists by `status` and `customerId`
+- returns `404` for an unknown record, `400` for an invoice of an unknown customer and `501` for a request it does not support
+- does **not** calculate or validate amounts, so tests of totals only check that the sent values come back unchanged
 
 ## Files
 
-- `tests/billing-invoice.spec.ts` - 15 invoice tests, 13 of them disabled
-- `tests/billing-perfect-day.spec.ts` - 5 workflow tests, 4 of them disabled
+- `tests/billing-invoice.spec.ts` - 15 invoice tests
+- `tests/billing-perfect-day.spec.ts` - 4 workflow tests and "AI Insights Ready"
 - `api/BillingClient.ts` - API client
 - `tests/models/BillingModels.ts` - TypeScript types
 - `tests/fixtures/billing-fixtures.ts` - sample data and factory functions
+- `tests/utils/billing-mock-server.ts` - local mock of the Billing API
 - `tests/utils/billing-utils.ts` - validation and calculation functions
 
 ## Running the tests
@@ -42,6 +45,9 @@ Before re-enabling them:
 # The same tests without the script
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts
 
+# The same 19 tests as CI
+APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts tests/billing-perfect-day.spec.ts --grep-invert "AI Insights" --retries=0
+
 # One file
 APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
 
@@ -49,9 +55,9 @@ APP_ENV=billing npx playwright test tests/billing-invoice.spec.ts
 APP_ENV=billing npx playwright test tests/billing-*.spec.ts --list
 ```
 
-The expected result of the full run is **3 passed and 17 skipped**. Exit code 0 means only that nothing failed, not that the Billing workflow was verified.
+The expected result of the full run is **20 passed**. One of them, "AI Insights Ready", verifies nothing.
 
-Add `--debug` or `--headed` to the `npx playwright test` commands to debug a test. Disabled tests stay skipped in these modes too.
+Add `--debug` or `--headed` to the `npx playwright test` commands to debug a test.
 
 ## Test data
 
@@ -93,7 +99,7 @@ const result = validateInvoice(invoice); // { isValid: true, errors: [] }
 - The default address ends with `?user_content_key=`. Paths such as `/invoices` are appended to that query parameter, so they do not form real endpoints.
 - `setAuth(token)` adds an `Authorization: Bearer` header. No test uses it.
 - Every method returns `{ status, data, message? }`. Network and JSON parsing errors are returned as status `500`, so a `500` does not always come from the server.
-- The client imports its types from `tests/models/BillingModels.ts`. CI does not run a TypeScript type check. A strict check still reports one error in each of the two Billing spec files, both inside disabled tests.
+- The client imports its types from `tests/models/BillingModels.ts`. CI does not run a TypeScript type check.
 
 ## Not covered
 
@@ -102,4 +108,5 @@ There are no Billing tests for:
 - customer or payment validation
 - authentication, authorization, injection, XSS or rate limiting
 - visual regression or responsive layout (there is no Billing user interface)
-- a real or working mocked end-to-end workflow
+- `BillingClient` methods for payments, statistics, invoice PDF, notifications and health, or for updating and listing customers
+- a real end-to-end workflow

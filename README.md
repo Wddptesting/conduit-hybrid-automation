@@ -7,7 +7,7 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 ## Current verified status
 
 - The repository contains **43 tests in 11 files** (`npx playwright test --list`).
-- **11 tests are verified both locally and in CI**: **6 Conduit smoke tests** plus **5 API security tests** (`tests/security-api.spec.ts`). The remaining **32 tests** are not part of CI, and 26 of them are disabled (see [Limitations](#limitations)).
+- **30 tests are verified both locally and in CI**: **6 Conduit smoke tests**, **5 API security tests** (`tests/security-api.spec.ts`) and **19 Billing tests**. The Billing tests check `BillingClient` against a local mock server and `validateInvoice()`, not a real billing system. The remaining **13 tests** are not part of CI, and 9 of them are disabled (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -41,10 +41,11 @@ Workflow: [`.github/workflows/conduit-smoke.yml`](.github/workflows/conduit-smok
   5. Run the 6 smoke tests (command below).
   6. Run the 5 API security tests (`npx playwright test tests/security-api.spec.ts`).
   7. Run the Postman API security collection (22 requests, 33 assertions) via Newman (`npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off`).
-  8. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
-  9. Always: `docker compose down -v`.
-- Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`.
-- Retries follow `playwright.config.ts` (`retries: 2`).
+  8. Run 19 Billing tests against a local mock server, with `APP_ENV=billing` and without retries (command in the [Billing test guide](docs/BILLING_TEST_GUIDE.md#running-the-tests)).
+  9. On failure only: print backend logs and upload `test-output/` as an artifact (kept 14 days).
+  10. Always: `docker compose down -v`.
+- Environment: `APP_ENV=conduit`, `API_BASE_URL=http://localhost:3000`, except for the Billing step.
+- Retries follow `playwright.config.ts` (`retries: 2`), except for the Billing step, which uses `--retries=0`.
 
 ## Running the smoke tests locally
 
@@ -85,12 +86,12 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ## Limitations
 
-- The other **32 tests are not part of CI**: 26 are disabled with `test.fixme` (see below) and 6 are not. Of those 6, checked locally on 2027-01-01: two invoice validation tests in `billing-invoice.spec.ts` pass; `github-smoke.spec.ts` and the AI Insights test in `billing-perfect-day.spec.ts` pass but verify nothing about the application; the environment-specific test in `multi-app-poc.spec.ts` passes with `APP_ENV=fakeStore` and fails with `APP_ENV=conduit`; one test in `article-validation.spec.ts` is skipped (`test.skip`).
+- The other **13 tests are not part of CI**: 9 are disabled with `test.fixme` (see below) and 4 are not. Of those 4, checked locally on 2027-01-01: `github-smoke.spec.ts` and the AI Insights test in `billing-perfect-day.spec.ts` pass but verify nothing about the application; the environment-specific test in `multi-app-poc.spec.ts` passes with `APP_ENV=fakeStore` and fails with `APP_ENV=conduit`; one test in `article-validation.spec.ts` is skipped (`test.skip`).
 - **Eight UI tests are disabled** because of a dead external site: `article-hybrid` (1), `article-visual` (1), `auth-errors` (4), the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`. They open the external site `conduit.productionready.io`, which is no longer available. Most of them also need stronger checks before they are re-enabled. `golden-path.spec.ts` (1, also disabled) and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
-- **17 of the 20 Billing tests are disabled.** Their `page.route()` mocks do not apply to the `fetch()` calls made by `BillingClient`, so the tests sent real requests, by default to `script.googleusercontent.com`. Fix the mocks before re-enabling them.
-- **FakeStore and Billing tests are not run in CI.**
+- **The Billing tests do not verify a real billing system.** They run `BillingClient` against `tests/utils/billing-mock-server.ts`, which stores what it receives and does not calculate or validate amounts. Payments and several other client methods have no tests.
+- **FakeStore tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call.
-- `run-tests.sh` prints passed, failed, flaky and skipped counts from the Playwright JSON report. It exits with a non-zero code if a test fails, if no test passes, or if the report cannot be read. **Exit code 0 does not mean that everything was verified:** `run-tests.sh billing` exits with 0 although 17 of its 20 tests are skipped. CI does not run this script.
+- `run-tests.sh` prints passed, failed, flaky and skipped counts from the Playwright JSON report. It exits with a non-zero code if a test fails, if no test passes, or if the report cannot be read. **Exit code 0 does not mean that everything was verified:** `run-tests.sh billing` counts the AI Insights test as passed although it has no assertions. CI does not run this script.
 - **XSS and visual regression are not verified in CI.** The `article-visual` test is disabled (`test.fixme`): the external site it opens is no longer available, and its only snapshot (`article-page-chromium-darwin.png`, macOS) shows a Cloudflare error page instead of an article.
 - The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
 - Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
@@ -100,7 +101,7 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ```
 conduit-hybrid-automation/
-├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman)
+├── .github/workflows/conduit-smoke.yml  # CI: 6 smoke + 5 Playwright security + Postman security (Newman) + 19 Billing
 ├── api/                                 # API clients (ArticleClient, AuthClient, BillingClient)
 ├── docs/
 │   ├── BILLING_TEST_GUIDE.md            # Notes for the billing prototype
@@ -119,7 +120,7 @@ conduit-hybrid-automation/
 ├── tests/
 │   ├── config/environment.config.ts     # Environment definitions (conduit, fakeStore, billing)
 │   ├── schemas/                         # JSON schemas (article, product)
-│   ├── utils/, fixtures/, models/       # Helpers, billing fixtures and models
+│   ├── utils/, fixtures/, models/       # Helpers, billing mock server, fixtures and models
 │   ├── global-setup.ts                  # Runs the seed script
 │   ├── test-utils.ts                    # Shared test helpers
 │   ├── security-api.spec.ts             # 5 Playwright API security tests

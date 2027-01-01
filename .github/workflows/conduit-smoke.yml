@@ -66,6 +66,16 @@ jobs:
       - name: Run Postman API security tests
         run: npx --yes newman@6.2.3 run postman/conduit-security.postman_collection.json --color off
 
+      - name: Run Billing client tests against the local mock server
+        env:
+          APP_ENV: billing
+        run: >-
+          npx playwright test
+          tests/billing-invoice.spec.ts
+          tests/billing-perfect-day.spec.ts
+          --grep-invert "AI Insights"
+          --retries=0
+
       - name: Show backend logs on failure
         if: failure()
         run: docker compose logs --tail=100 mongodb backend
