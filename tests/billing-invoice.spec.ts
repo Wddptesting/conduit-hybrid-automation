@@ -14,210 +14,23 @@ import {
   createInvalidInvoice 
 } from './fixtures/billing-fixtures';
 import { validateInvoice } from './utils/billing-utils';
+import { BillingMockServer, startBillingMockServer } from './utils/billing-mock-server';
 
-// Disabled: page.route() mocks only browser requests, but BillingClient calls fetch() from Node,
-// so these tests send real requests to API_BASE_URL (by default script.googleusercontent.com).
-// Before re-enabling, mock the requests BillingClient really sends and check each test again.
-const MOCKS_NOT_APPLIED = {
-  annotation: {
-    type: 'issue',
-    description: 'page.route() does not intercept fetch() calls made by BillingClient, so real requests are sent'
-  }
-};
-
+// The API tests check BillingClient against a local mock server, not a real billing system.
 test.describe('Billing System - Invoice Management', () => {
   let client: BillingClient;
+  let server: BillingMockServer;
 
-  test.beforeEach(async ({ page }) => {
-    client = new BillingClient();
-    
-    // Mock API responses for Google Apps Script endpoints
-    await page.route('**/invoices', async route => {
-      const request = route.request();
-      const method = request.method();
-      
-      if (method === 'POST') {
-        // Mock invoice creation
-        const body = JSON.parse(await request.postData() || '{}');
-        const mockInvoice = {
-          id: `inv_${Date.now()}`,
-          customerId: body.customerId,
-          invoiceNumber: `INV-${Date.now()}`,
-          issueDate: new Date().toISOString(),
-          dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          status: 'pending',
-          currency: body.currency || 'USD',
-          subtotal: body.subtotal || 100.00,
-          tax: body.tax || 10.00,
-          total: body.total || 110.00,
-          items: body.items || [{ description: 'Test Service', quantity: 1, unitPrice: 100.00, total: 100.00 }],
-          notes: body.notes || '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(mockInvoice)
-        });
-      } else if (method === 'GET') {
-        // Mock invoice listing
-        const url = new URL(request.url());
-        const status = url.searchParams.get('status');
-        const customerId = url.searchParams.get('customerId');
-        
-        let invoices = SAMPLE_INVOICES;
-        if (status) {
-          invoices = invoices.filter(inv => inv.status === status);
-        }
-        if (customerId) {
-          invoices = invoices.filter(inv => inv.customerId === customerId);
-        }
-        
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(invoices)
-        });
-      }
-    });
-
-    await page.route('**/invoices/*', async route => {
-      const request = route.request();
-      const method = request.method();
-      const url = new URL(request.url());
-      const invoiceId = url.pathname.split('/').pop();
-      
-      if (method === 'GET') {
-        // Mock invoice retrieval
-        const invoice = SAMPLE_INVOICES.find(inv => inv.id === invoiceId);
-        if (invoice) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(invoice)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Invoice not found' })
-          });
-        }
-      } else if (method === 'PUT') {
-        // Mock invoice update
-        const body = JSON.parse(await request.postData() || '{}');
-        const existingInvoice = SAMPLE_INVOICES.find(inv => inv.id === invoiceId);
-        
-        if (existingInvoice) {
-          const updatedInvoice = { ...existingInvoice, ...body, updatedAt: new Date().toISOString() };
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(updatedInvoice)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Invoice not found' })
-          });
-        }
-      }
-    });
-
-    await page.route('**/customers', async route => {
-      const request = route.request();
-      const method = request.method();
-      
-      if (method === 'POST') {
-        // Mock customer creation
-        const body = JSON.parse(await request.postData() || '{}');
-        const mockCustomer = {
-          id: `cust_${Date.now()}`,
-          name: body.name,
-          email: body.email,
-          address: body.address,
-          taxId: body.taxId || '',
-          currency: body.currency || 'USD',
-          status: body.status || 'active',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(mockCustomer)
-        });
-      } else if (method === 'GET') {
-        // Mock customer listing
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(SAMPLE_CUSTOMERS)
-        });
-      }
-    });
-
-    await page.route('**/customers/*', async route => {
-      const request = route.request();
-      const method = request.method();
-      const url = new URL(request.url());
-      const customerId = url.pathname.split('/').pop();
-      
-      if (method === 'GET') {
-        // Mock customer retrieval
-        const customer = SAMPLE_CUSTOMERS.find(cust => cust.id === customerId);
-        if (customer) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(customer)
-          });
-        } else {
-          await route.fulfill({
-            status: 404,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'Customer not found' })
-          });
-        }
-      }
-    });
+  test.beforeEach(async () => {
+    server = await startBillingMockServer();
+    client = new BillingClient(server.url);
   });
 
-  test.fixme('should create a valid invoice', MOCKS_NOT_APPLIED, async ({ page }) => {
-    // Mock the response for this specific test
-    await page.route('**/invoices', route => {
-      const request = route.request();
-      if (request.method() === 'POST') {
-        const body = JSON.parse(request.postData() || '{}');
-        const mockInvoice = {
-          id: `inv_${Date.now()}`,
-          customerId: body.customerId,
-          invoiceNumber: `INV-${Date.now()}`,
-          issueDate: new Date().toISOString(),
-          dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          status: 'pending',
-          currency: body.currency || 'USD',
-          subtotal: body.subtotal || 100.00,
-          tax: body.tax || 10.00,
-          total: body.total || 110.00,
-          items: body.items || [{ description: 'Test Service', quantity: 1, unitPrice: 100.00, total: 100.00 }],
-          notes: body.notes || '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify(mockInvoice)
-        });
-      }
-    });
+  test.afterEach(async () => {
+    await server.close();
+  });
 
+  test('should create a valid invoice', async () => {
     const testInvoice = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       subtotal: 500.00,
@@ -234,7 +47,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(testInvoice.total);
   });
 
-  test.fixme('should retrieve invoice by ID', MOCKS_NOT_APPLIED, async () => {
+  test('should retrieve invoice by ID', async () => {
     const existingInvoice = SAMPLE_INVOICES[0];
     
     const response = await client.getInvoice(existingInvoice.id);
@@ -246,7 +59,12 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(existingInvoice.total);
   });
 
-  test.fixme('should list invoices with filtering', MOCKS_NOT_APPLIED, async () => {
+  test('should list invoices with filtering', async () => {
+    // One new invoice matches both filters, the others differ in one of them
+    const matching = await client.createInvoice(createTestInvoice({ customerId: SAMPLE_CUSTOMERS[0].id }));
+    await client.createInvoice(createTestInvoice({ customerId: SAMPLE_CUSTOMERS[0].id, status: 'paid' }));
+    await client.createInvoice(createTestInvoice({ customerId: SAMPLE_CUSTOMERS[1].id }));
+
     const response = await client.listInvoices({
       status: 'pending',
       customerId: SAMPLE_CUSTOMERS[0].id
@@ -255,14 +73,11 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.status).toBe(200);
     expect(Array.isArray(response.data)).toBe(true);
     
-    // Verify all returned invoices match the filter criteria
-    response.data.forEach((invoice: any) => {
-      expect(invoice.status).toBe('pending');
-      expect(invoice.customerId).toBe(SAMPLE_CUSTOMERS[0].id);
-    });
+    // The pending sample invoice of this customer and the new matching one
+    expect(response.data.map(invoice => invoice.id)).toEqual([SAMPLE_INVOICES[0].id, matching.data.id]);
   });
 
-  test.fixme('should update invoice status', MOCKS_NOT_APPLIED, async () => {
+  test('should update invoice status', async () => {
     const existingInvoice = SAMPLE_INVOICES[0];
     
     const response = await client.updateInvoice(existingInvoice.id, {
@@ -271,6 +86,11 @@ test.describe('Billing System - Invoice Management', () => {
     
     expect(response.status).toBe(200);
     expect(response.data.status).toBe('paid');
+
+    // The change is stored and the other fields are kept
+    const updated = await client.getInvoice(existingInvoice.id);
+    expect(updated.data.status).toBe('paid');
+    expect(updated.data.total).toBe(existingInvoice.total);
   });
 
   test('should validate invoice data', async () => {
@@ -294,7 +114,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(validationResult.errors.length).toBeGreaterThan(0);
   });
 
-  test.fixme('should handle invoice creation with items', MOCKS_NOT_APPLIED, async () => {
+  test('should handle invoice creation with items', async () => {
     const invoiceWithItems = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[1].id,
       items: [
@@ -324,7 +144,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(825.00);
   });
 
-  test.fixme('should calculate totals correctly', MOCKS_NOT_APPLIED, async () => {
+  test('should calculate totals correctly', async () => {
     const invoiceWithItems = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       items: [
@@ -354,7 +174,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(385.00);
   });
 
-  test.fixme('should handle currency-specific invoices', MOCKS_NOT_APPLIED, async () => {
+  test('should handle currency-specific invoices', async () => {
     const gbpInvoice = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[1].id,
       currency: 'GBP',
@@ -370,7 +190,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(300.00);
   });
 
-  test.fixme('should handle invoice notes and metadata', MOCKS_NOT_APPLIED, async () => {
+  test('should handle invoice notes and metadata', async () => {
     const invoiceWithNotes = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       notes: 'This is a test invoice with special notes and requirements.',
@@ -385,7 +205,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.notes).toBe('This is a test invoice with special notes and requirements.');
   });
 
-  test.fixme('should handle invoice due dates', MOCKS_NOT_APPLIED, async () => {
+  test('should handle invoice due dates', async () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 30);
     
@@ -403,7 +223,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(new Date(response.data.dueDate)).toEqual(futureDate);
   });
 
-  test.fixme('should handle invoice status transitions', MOCKS_NOT_APPLIED, async () => {
+  test('should handle invoice status transitions', async () => {
     const testInvoice = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       status: 'pending',
@@ -427,9 +247,12 @@ test.describe('Billing System - Invoice Management', () => {
       status: 'completed'
     });
     expect(completeResponse.data.status).toBe('completed');
+
+    const finalResponse = await client.getInvoice(createResponse.data.id);
+    expect(finalResponse.data.status).toBe('completed');
   });
 
-  test.fixme('should handle invoice retrieval with full details', MOCKS_NOT_APPLIED, async () => {
+  test('should handle invoice retrieval with full details', async () => {
     const existingInvoice = SAMPLE_INVOICES[1]; // This one has paidAt date
     
     const response = await client.getInvoice(existingInvoice.id);
@@ -437,10 +260,10 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.status).toBe(200);
     expect(response.data.id).toBe(existingInvoice.id);
     expect(response.data.paidAt).toBeDefined();
-    expect(new Date(response.data.paidAt)).toEqual(existingInvoice.paidAt);
+    expect(new Date(response.data.paidAt!)).toEqual(existingInvoice.paidAt);
   });
 
-  test.fixme('should handle error cases gracefully', MOCKS_NOT_APPLIED, async () => {
+  test('should handle error cases gracefully', async () => {
     // Test with non-existent invoice ID
     const response = await client.getInvoice('non-existent-id');
     expect(response.status).toBe(404);
@@ -457,7 +280,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(createResponse.status).toBe(400);
   });
 
-  test.fixme('should handle bulk invoice operations', MOCKS_NOT_APPLIED, async () => {
+  test('should handle bulk invoice operations', async () => {
     const invoices = [
       createTestInvoice({
         customerId: SAMPLE_CUSTOMERS[0].id,
@@ -489,6 +312,8 @@ test.describe('Billing System - Invoice Management', () => {
     });
 
     expect(listResponse.status).toBe(200);
-    expect(listResponse.data.length).toBeGreaterThanOrEqual(2);
+    const createdIds = responses.map(response => response.data.id);
+    expect(new Set(createdIds).size).toBe(2);
+    expect(listResponse.data.map(invoice => invoice.id)).toEqual(expect.arrayContaining(createdIds));
   });
 });
