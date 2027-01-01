@@ -18,8 +18,8 @@ export class TestDataGenerator {
   generateArticleData(): CreateArticleRequest {
     return {
       article: {
-        title: faker.lorem.sentence(3, 5),
-        description: faker.lorem.sentence(5, 10),
+        title: faker.lorem.sentence({ min: 3, max: 5 }),
+        description: faker.lorem.sentence({ min: 5, max: 10 }),
         body: faker.lorem.paragraphs(3, '\n\n'),
         tagList: [
           faker.lorem.word(),
