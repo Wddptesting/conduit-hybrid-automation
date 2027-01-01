@@ -85,8 +85,8 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ## Limitations
 
-- The other **32 tests are not part of CI** and their current status is not verified.
-- Several UI tests (`article-hybrid`, `article-visual`, `auth-errors`, the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`) open the external site `conduit.productionready.io`. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
+- The other **32 tests are not part of CI**. Eight of them are disabled (see below), and the current status of the remaining 24 is not verified.
+- **Eight UI tests are disabled** (`test.fixme`): `article-hybrid` (1), `article-visual` (1), `auth-errors` (4), the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`. They open the external site `conduit.productionready.io`, which is no longer available. Most of them also need stronger checks before they are re-enabled. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
 - **FakeStore and Billing tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
 - `run-tests.sh` prints its fixed success summary only after a zero exit code, but the listed PASSING tests, the 100% green claim and the ~5-6 minutes estimate are hard-coded in the script and are not derived from the actual test results.

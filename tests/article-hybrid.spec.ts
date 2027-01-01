@@ -39,7 +39,15 @@ test.describe('Article Hybrid Test', () => {
     }
   });
 
-  test('should display article created via API in UI', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // The test also returns early, and passes, when the page shows "Error".
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('should display article created via API in UI', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test also passes when the page shows an error'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Set up authentication by injecting JWT token into LocalStorage
     await page.addInitScript((token: string) => {
       localStorage.setItem('jwt', token);

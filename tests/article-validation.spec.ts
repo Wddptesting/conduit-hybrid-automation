@@ -259,7 +259,15 @@ test.describe('Article Validation Hybrid Test', () => {
     console.log('🎉 All article metadata successfully validated!');
   });
 
-  test('should handle non-existent article slug gracefully', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // Every branch below also passes, whatever page is loaded.
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('should handle non-existent article slug gracefully', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test passes for any page that loads'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Navigate to a non-existent article slug
     const nonExistentSlug = 'this-article-does-not-exist-12345';
     const articleUrl = `https://conduit.productionready.io/article/${nonExistentSlug}`;

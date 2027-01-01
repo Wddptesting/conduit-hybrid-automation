@@ -60,7 +60,15 @@ test.describe('Security Smoke Suite', () => {
     expect(JSON.parse(emailInjectionBody).user).toBeUndefined();
   });
 
-  test('XSS Protection - Script tags should be rendered as plain text', async ({ page }) => {
+  // Disabled: the external site is no longer available.
+  // The test also does not listen for dialogs, so it passes even when the script runs.
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('XSS Protection - Script tags should be rendered as plain text', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test does not detect script execution'
+    }
+  }, async ({ page }) => {
     console.log('🔍 Testing XSS protection...');
     
     // Create an article with XSS payload in the body

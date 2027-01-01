@@ -1,7 +1,14 @@
 import { test, expect, Page } from '@playwright/test';
 
 test.describe('Authentication Error Handling', () => {
-  test('should display error message for invalid login credentials', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // Before re-enabling, point the test at a working frontend.
+  test.fixme('should display error message for invalid login credentials', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Navigate to the login page
     await page.goto('https://conduit.productionready.io/login');
     
@@ -58,7 +65,15 @@ test.describe('Authentication Error Handling', () => {
     }
   });
 
-  test('should display error message for empty login form', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // The test also checks only that the inputs are visible, not that validation works.
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('should display error message for empty login form', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test does not check any validation'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Navigate to the login page
     await page.goto('https://conduit.productionready.io/login');
     
@@ -82,7 +97,15 @@ test.describe('Authentication Error Handling', () => {
     console.log('✅ Empty login form validation handled appropriately');
   });
 
-  test('should display error message for malformed email', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // The test also passes without any error message if the email input stays visible.
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('should display error message for malformed email', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test passes whenever the email input stays visible'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Navigate to the login page
     await page.goto('https://conduit.productionready.io/login');
     
@@ -114,7 +137,15 @@ test.describe('Authentication Error Handling', () => {
     }
   });
 
-  test('should handle network errors gracefully during login', async ({ page }: { page: Page }) => {
+  // Disabled: the external site is no longer available.
+  // The test also passes when the page displays no error at all.
+  // Before re-enabling, point the test at a working frontend and fix this check.
+  test.fixme('should handle network errors gracefully during login', {
+    annotation: {
+      type: 'issue',
+      description: 'conduit.productionready.io is no longer available; the test passes when no error is displayed'
+    }
+  }, async ({ page }: { page: Page }) => {
     // Navigate to the login page
     await page.goto('https://conduit.productionready.io/login');
     
