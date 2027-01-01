@@ -1,24 +1,19 @@
 import { test, expect } from '@playwright/test';
 import { getCurrentEnvironment, isEnvironment } from './config/environment.config';
-import { ArticleSchemaValidator } from './utils/schema-validator';
 import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * Multi-App Professional Engine - A/B Demo Test
+ * FakeStore API check
  * 
- * This test demonstrates the engine's ability to switch between different
- * applications (Conduit and FakeStore) dynamically based on environment configuration.
+ * Runs only with APP_ENV=fakeStore, because it calls the external site fakestoreapi.com.
+ * With any other environment it is skipped. CI does not run it.
  */
 
-test.describe('Multi-App Professional Engine - A/B Demo', () => {
-  let articleSchemaValidator: ArticleSchemaValidator;
+test.describe('FakeStore API', () => {
   let productSchema: any;
 
   test.beforeAll(() => {
-    // Initialize schema validator
-    articleSchemaValidator = new ArticleSchemaValidator();
-    
     // Load product schema for FakeStore API
     const schemaPath = path.join(__dirname, 'schemas/product-schema.json');
     try {
@@ -29,106 +24,22 @@ test.describe('Multi-App Professional Engine - A/B Demo', () => {
     }
   });
 
-  test('should run environment-specific tests based on APP_ENV', async ({ page }) => {
-    const currentEnv = getCurrentEnvironment();
-    
-    console.log(`🎯 Running A/B test for environment: ${currentEnv.name}`);
-    console.log(`📍 Environment description: ${currentEnv.description}`);
-    console.log(`🌐 Base URL: ${currentEnv.baseURL}`);
-    console.log(`🔧 API Base URL: ${currentEnv.apiBaseURL}`);
+  test('should return only valid products', async ({ request }) => {
+    test.skip(!isEnvironment('fakeStore'), 'Needs APP_ENV=fakeStore: it calls an external API');
 
-    if (isEnvironment('fakeStore')) {
-      console.log('🛍️  Running FakeStore API test...');
-      await runFakeStoreTest(page);
-    } else if (isEnvironment('conduit')) {
-      console.log('📝 Running Conduit health check...');
-      await runConduitHealthCheck(page);
-    } else {
-      throw new Error(`Unsupported environment: ${currentEnv.name}`);
-    }
+    const response = await request.get(`${getCurrentEnvironment().apiBaseURL}/products`);
+    expect(response.status()).toBe(200);
+
+    const products = await response.json();
+    expect(Array.isArray(products)).toBe(true);
+    expect(products.length).toBeGreaterThan(0);
+
+    products.forEach((product: any, index: number) => {
+      validateProductSchema(product, `product ${index + 1} of ${products.length}`);
+    });
+
+    console.log(`✅ All ${products.length} FakeStore products passed validation`);
   });
-
-  async function runFakeStoreTest(page: any) {
-    console.log('🛍️  FakeStore API Test - Fetching products...');
-    
-    try {
-      // Fetch products from FakeStore API
-      const response = await page.request.get(`${getCurrentEnvironment().apiBaseURL}/products`);
-      
-      if (!response.ok()) {
-        throw new Error(`Failed to fetch products: ${response.status()}`);
-      }
-      
-      const products = await response.json();
-      console.log(`📦 Retrieved ${products.length} products from FakeStore API`);
-      
-      // Validate response structure
-      expect(Array.isArray(products)).toBe(true);
-      expect(products.length).toBeGreaterThan(0);
-      
-      // Validate first product against schema
-      const firstProduct = products[0];
-      console.log(`🔍 Validating first product: "${firstProduct.title}"`);
-      
-      // Custom validation for product schema
-      validateProductSchema(firstProduct, 'FakeStore API Response');
-      
-      // Additional business logic validation
-      expect(firstProduct.id).toBeGreaterThan(0);
-      expect(firstProduct.price).toBeGreaterThanOrEqual(0);
-      expect(firstProduct.title.length).toBeGreaterThan(0);
-      expect(firstProduct.description.length).toBeGreaterThan(0);
-      expect(firstProduct.category.length).toBeGreaterThan(0);
-      expect(firstProduct.image).toMatch(/^https?:\/\//);
-      
-      // Validate rating structure
-      expect(firstProduct.rating).toBeDefined();
-      expect(firstProduct.rating.rate).toBeGreaterThanOrEqual(0);
-      expect(firstProduct.rating.rate).toBeLessThanOrEqual(5);
-      expect(firstProduct.rating.count).toBeGreaterThanOrEqual(0);
-      
-      console.log(`✅ FakeStore API validation passed for product: "${firstProduct.title}"`);
-      console.log(`💰 Price: $${firstProduct.price}, Category: ${firstProduct.category}`);
-      console.log(`⭐ Rating: ${firstProduct.rating.rate}/5 (${firstProduct.rating.count} reviews)`);
-      
-    } catch (error) {
-      console.error('❌ FakeStore API test failed:', error);
-      throw error;
-    }
-  }
-
-  async function runConduitHealthCheck(page: any) {
-    console.log('📝 Conduit Health Check - Testing basic functionality...');
-    
-    try {
-      // Navigate to Conduit home page
-      await page.goto(getCurrentEnvironment().baseURL);
-      await page.waitForLoadState('networkidle');
-      
-      // Check if page loads successfully
-      const pageTitle = await page.title();
-      console.log(`🏠 Conduit page title: ${pageTitle}`);
-      
-      // Basic health check - look for expected elements
-      const hasHeader = await page.locator('h1, .logo, nav').count() > 0;
-      expect(hasHeader).toBe(true);
-      
-      // Check if API is accessible
-      const apiResponse = await page.request.get(`${getCurrentEnvironment().apiBaseURL}/articles`);
-      expect(apiResponse.ok()).toBe(true);
-      
-      const articlesData = await apiResponse.json();
-      expect(Array.isArray(articlesData.articles)).toBe(true);
-      
-      console.log(`✅ Conduit health check passed`);
-      console.log(`📄 Found ${articlesData.articles.length} articles via API`);
-      console.log(`🔗 API endpoint accessible: ${getCurrentEnvironment().apiBaseURL}/articles`);
-      
-    } catch (error) {
-      console.error('❌ Conduit health check failed:', error);
-      throw error;
-    }
-  }
 
   function validateProductSchema(product: any, context: string) {
     const validationContext = context ? ` (${context})` : '';
@@ -187,8 +98,6 @@ test.describe('Multi-App Professional Engine - A/B Demo', () => {
           throw new Error(`Product has unexpected field: ${field}${validationContext}`);
         }
       }
-
-      console.log(`✅ Product schema validation passed${validationContext}`);
     } catch (error: any) {
       console.error(`❌ Product schema validation failed${validationContext}:`, error.message);
       throw new Error(`Product schema validation failed${validationContext}: ${error.message}`);

@@ -122,7 +122,7 @@ if [ "$ENVIRONMENT" = "fakeStore" ]; then
     
     # Run only the multi-app POC test for FakeStore
     echo "🧪 Running FakeStore API validation..."
-    run_playwright tests/multi-app-poc.spec.ts --grep "should run environment-specific tests"
+    run_playwright tests/multi-app-poc.spec.ts --grep "should return only valid products"
     
     if [ $? -eq 0 ]; then
         echo "✅ FakeStore run finished without failures."
