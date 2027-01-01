@@ -15,6 +15,16 @@ import {
 } from './fixtures/billing-fixtures';
 import { validateInvoice } from './utils/billing-utils';
 
+// Disabled: page.route() mocks only browser requests, but BillingClient calls fetch() from Node,
+// so these tests send real requests to API_BASE_URL (by default script.googleusercontent.com).
+// Before re-enabling, mock the requests BillingClient really sends and check each test again.
+const MOCKS_NOT_APPLIED = {
+  annotation: {
+    type: 'issue',
+    description: 'page.route() does not intercept fetch() calls made by BillingClient, so real requests are sent'
+  }
+};
+
 test.describe('Billing System - Invoice Management', () => {
   let client: BillingClient;
 
@@ -177,7 +187,7 @@ test.describe('Billing System - Invoice Management', () => {
     });
   });
 
-  test('should create a valid invoice', async ({ page }) => {
+  test.fixme('should create a valid invoice', MOCKS_NOT_APPLIED, async ({ page }) => {
     // Mock the response for this specific test
     await page.route('**/invoices', route => {
       const request = route.request();
@@ -224,7 +234,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(testInvoice.total);
   });
 
-  test('should retrieve invoice by ID', async () => {
+  test.fixme('should retrieve invoice by ID', MOCKS_NOT_APPLIED, async () => {
     const existingInvoice = SAMPLE_INVOICES[0];
     
     const response = await client.getInvoice(existingInvoice.id);
@@ -236,7 +246,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(existingInvoice.total);
   });
 
-  test('should list invoices with filtering', async () => {
+  test.fixme('should list invoices with filtering', MOCKS_NOT_APPLIED, async () => {
     const response = await client.listInvoices({
       status: 'pending',
       customerId: SAMPLE_CUSTOMERS[0].id
@@ -252,7 +262,7 @@ test.describe('Billing System - Invoice Management', () => {
     });
   });
 
-  test('should update invoice status', async () => {
+  test.fixme('should update invoice status', MOCKS_NOT_APPLIED, async () => {
     const existingInvoice = SAMPLE_INVOICES[0];
     
     const response = await client.updateInvoice(existingInvoice.id, {
@@ -284,7 +294,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(validationResult.errors.length).toBeGreaterThan(0);
   });
 
-  test('should handle invoice creation with items', async () => {
+  test.fixme('should handle invoice creation with items', MOCKS_NOT_APPLIED, async () => {
     const invoiceWithItems = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[1].id,
       items: [
@@ -314,7 +324,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(825.00);
   });
 
-  test('should calculate totals correctly', async () => {
+  test.fixme('should calculate totals correctly', MOCKS_NOT_APPLIED, async () => {
     const invoiceWithItems = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       items: [
@@ -344,7 +354,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(385.00);
   });
 
-  test('should handle currency-specific invoices', async () => {
+  test.fixme('should handle currency-specific invoices', MOCKS_NOT_APPLIED, async () => {
     const gbpInvoice = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[1].id,
       currency: 'GBP',
@@ -360,7 +370,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.total).toBe(300.00);
   });
 
-  test('should handle invoice notes and metadata', async () => {
+  test.fixme('should handle invoice notes and metadata', MOCKS_NOT_APPLIED, async () => {
     const invoiceWithNotes = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       notes: 'This is a test invoice with special notes and requirements.',
@@ -375,7 +385,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(response.data.notes).toBe('This is a test invoice with special notes and requirements.');
   });
 
-  test('should handle invoice due dates', async () => {
+  test.fixme('should handle invoice due dates', MOCKS_NOT_APPLIED, async () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 30);
     
@@ -393,7 +403,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(new Date(response.data.dueDate)).toEqual(futureDate);
   });
 
-  test('should handle invoice status transitions', async () => {
+  test.fixme('should handle invoice status transitions', MOCKS_NOT_APPLIED, async () => {
     const testInvoice = createTestInvoice({
       customerId: SAMPLE_CUSTOMERS[0].id,
       status: 'pending',
@@ -419,7 +429,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(completeResponse.data.status).toBe('completed');
   });
 
-  test('should handle invoice retrieval with full details', async () => {
+  test.fixme('should handle invoice retrieval with full details', MOCKS_NOT_APPLIED, async () => {
     const existingInvoice = SAMPLE_INVOICES[1]; // This one has paidAt date
     
     const response = await client.getInvoice(existingInvoice.id);
@@ -430,7 +440,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(new Date(response.data.paidAt)).toEqual(existingInvoice.paidAt);
   });
 
-  test('should handle error cases gracefully', async () => {
+  test.fixme('should handle error cases gracefully', MOCKS_NOT_APPLIED, async () => {
     // Test with non-existent invoice ID
     const response = await client.getInvoice('non-existent-id');
     expect(response.status).toBe(404);
@@ -447,7 +457,7 @@ test.describe('Billing System - Invoice Management', () => {
     expect(createResponse.status).toBe(400);
   });
 
-  test('should handle bulk invoice operations', async () => {
+  test.fixme('should handle bulk invoice operations', MOCKS_NOT_APPLIED, async () => {
     const invoices = [
       createTestInvoice({
         customerId: SAMPLE_CUSTOMERS[0].id,

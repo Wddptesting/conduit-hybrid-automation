@@ -26,7 +26,14 @@ test.describe('Master E2E Workflow - Golden Path', () => {
     console.log(`🔐 Creating test user: ${testUsername} (${testUserEmail})`);
   });
 
-  test('Complete E2E Workflow: Register → Login → Create Article → Verify → Delete', async ({ page }) => {
+  // Disabled: the test needs a Conduit frontend at http://localhost:3000, which is not in this repository.
+  // Before re-enabling, add a working frontend and check the selectors against it.
+  test.fixme('Complete E2E Workflow: Register → Login → Create Article → Verify → Delete', {
+    annotation: {
+      type: 'issue',
+      description: 'no Conduit frontend at http://localhost:3000 in this repository'
+    }
+  }, async ({ page }) => {
     console.log('🚀 Starting Master E2E Workflow...');
 
     // Step 1: Register a brand new user via API

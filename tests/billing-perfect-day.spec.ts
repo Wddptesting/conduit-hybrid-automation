@@ -14,6 +14,16 @@ import {
   createTestCustomer 
 } from './fixtures/billing-fixtures';
 
+// Disabled: page.route() mocks only browser requests, but BillingClient calls fetch() from Node,
+// so these tests send real requests to API_BASE_URL (by default script.googleusercontent.com).
+// Before re-enabling, mock the requests BillingClient really sends and check each test again.
+const MOCKS_NOT_APPLIED = {
+  annotation: {
+    type: 'issue',
+    description: 'page.route() does not intercept fetch() calls made by BillingClient, so real requests are sent'
+  }
+};
+
 test.describe('Billing System - Perfect Day Scenario', () => {
   let client: BillingClient;
 
@@ -169,7 +179,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     });
   });
 
-  test('🎯 Perfect Day: Complete Invoice Workflow', async () => {
+  test.fixme('🎯 Perfect Day: Complete Invoice Workflow', MOCKS_NOT_APPLIED, async () => {
     console.log('💰 Starting Perfect Day Invoice Workflow...');
     
     // 1. Create a new customer
@@ -255,7 +265,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log('🎉 Perfect Day Workflow Complete! All operations successful.');
   });
 
-  test('📊 Perfect Day: Data Validation and Totals', async () => {
+  test.fixme('📊 Perfect Day: Data Validation and Totals', MOCKS_NOT_APPLIED, async () => {
     console.log('🔍 Validating data integrity and calculations...');
     
     // Test with complex invoice
@@ -298,7 +308,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log(`📊 Invoice Summary: Subtotal: $${response.data.subtotal}, Tax: $${response.data.tax}, Total: $${response.data.total}`);
   });
 
-  test('🔄 Perfect Day: Status Transitions', async () => {
+  test.fixme('🔄 Perfect Day: Status Transitions', MOCKS_NOT_APPLIED, async () => {
     console.log('🔄 Testing invoice status transitions...');
     
     const testInvoice = createTestInvoice({
@@ -333,7 +343,7 @@ test.describe('Billing System - Perfect Day Scenario', () => {
     console.log(`📊 Status Flow: pending → paid → completed`);
   });
 
-  test('📈 Perfect Day: Bulk Operations', async () => {
+  test.fixme('📈 Perfect Day: Bulk Operations', MOCKS_NOT_APPLIED, async () => {
     console.log('📦 Testing bulk operations...');
     
     // Create multiple customers

@@ -7,7 +7,7 @@ A Playwright + TypeScript test project for a Conduit (RealWorld) style API. It c
 ## Current verified status
 
 - The repository contains **43 tests in 11 files** (`npx playwright test --list`).
-- **11 tests are verified both locally and in CI**: **6 Conduit smoke tests** plus **5 API security tests** (`tests/security-api.spec.ts`). The status of the remaining **32 tests** is not verified (see [Limitations](#limitations)).
+- **11 tests are verified both locally and in CI**: **6 Conduit smoke tests** plus **5 API security tests** (`tests/security-api.spec.ts`). The remaining **32 tests** are not part of CI, and 26 of them are disabled (see [Limitations](#limitations)).
 
 ### Verified smoke tests
 
@@ -85,11 +85,12 @@ For API security tests (Postman/Newman + Playwright) against `http://localhost:3
 
 ## Limitations
 
-- The other **32 tests are not part of CI**. Eight of them are disabled (see below), and the current status of the remaining 24 is not verified.
-- **Eight UI tests are disabled** (`test.fixme`): `article-hybrid` (1), `article-visual` (1), `auth-errors` (4), the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`. They open the external site `conduit.productionready.io`, which is no longer available. Most of them also need stronger checks before they are re-enabled. `golden-path.spec.ts` and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
+- The other **32 tests are not part of CI**: 26 are disabled with `test.fixme` (see below) and 6 are not. Of those 6, checked locally on 2027-01-01: two invoice validation tests in `billing-invoice.spec.ts` pass; `github-smoke.spec.ts` and the AI Insights test in `billing-perfect-day.spec.ts` pass but verify nothing about the application; the environment-specific test in `multi-app-poc.spec.ts` passes with `APP_ENV=fakeStore` and fails with `APP_ENV=conduit`; one test in `article-validation.spec.ts` is skipped (`test.skip`).
+- **Eight UI tests are disabled** because of a dead external site: `article-hybrid` (1), `article-visual` (1), `auth-errors` (4), the XSS test in `security.spec.ts`, and the slug test in `article-validation.spec.ts`. They open the external site `conduit.productionready.io`, which is no longer available. Most of them also need stronger checks before they are re-enabled. `golden-path.spec.ts` (1, also disabled) and the Conduit branch of `multi-app-poc.spec.ts` expect a local frontend at `http://localhost:3000`, which is not included in this repository.
+- **17 of the 20 Billing tests are disabled.** Their `page.route()` mocks do not apply to the `fetch()` calls made by `BillingClient`, so the tests sent real requests, by default to `script.googleusercontent.com`. Fix the mocks before re-enabling them.
 - **FakeStore and Billing tests are not run in CI.**
 - **AI Insights and Notion are simulated prototypes**, not working integrations. `tests/utils/notion-integration.ts` only simulates the API call, and the insight summary printed by `run-tests.sh` is fixed text.
-- `run-tests.sh` prints its fixed success summary only after a zero exit code, but the listed PASSING tests, the 100% green claim and the ~5-6 minutes estimate are hard-coded in the script and are not derived from the actual test results.
+- `run-tests.sh` prints its fixed success summary only after a zero exit code, but the listed PASSING tests, the 100% green claim and the ~5-6 minutes estimate are hard-coded in the script and are not derived from the actual test results. In particular, `run-tests.sh billing` now exits with code 0 and prints this summary although 17 of its 20 tests are skipped.
 - **XSS and visual regression are not verified in CI.** The `article-visual` test is disabled (`test.fixme`): the external site it opens is no longer available, and its only snapshot (`article-page-chromium-darwin.png`, macOS) shows a Cloudflare error page instead of an article.
 - The backend (`simple-backend/server.js`) **validates only selected input types**: non-empty strings for registration, login, and article fields, and an optional `tagList` array of strings. Inputs are not validated against schemas.
 - Tests **share one test user and the seeded data**, so they are not fully isolated. Each run adds new seed articles to the database.
