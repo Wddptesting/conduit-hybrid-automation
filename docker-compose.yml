@@ -9,7 +9,8 @@ services:
     environment:
       MONGO_INITDB_DATABASE: realworld
     ports:
-      - "27017:27017"
+      # MongoDB has no password, so only this computer may connect.
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongodb_data:/data/db
     networks:
