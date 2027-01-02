@@ -94,6 +94,65 @@ For standalone Postman/Newman API smoke tests against `http://localhost:3000`, s
 
 For API security tests (Postman/Newman + Playwright) against `http://localhost:3000`, see `postman/conduit-security.postman_collection.json`, `tests/security-api.spec.ts`, and the [security API run record (2026-12-28)](docs/security-api-run-2026-12-28.md). Both suites run in GitHub Actions CI: the 6 Playwright tests in `tests/security-api.spec.ts`, followed by the Postman security collection (22 requests, 33 assertions) via Newman as a separate step. The Playwright suite also checks that a token signed with the former public JWT key is rejected. CI always sets its own key, so it does not check the random key that the backend generates without `JWT_SECRET`. A passing run does not mean the backend is secure: for example, the local MongoDB has no password. The backend port 3000 and the MongoDB port 27017 are published only on `127.0.0.1`, so other devices on the network cannot connect to them. The record describes the backend before its findings were fixed.
 
+### Keeping data from MongoDB 6.0
+
+The stack uses MongoDB 8.0 with its own volume, `mongodb8_data`. MongoDB 8.0 cannot start on data files from 6.0, so earlier local data stay in the old `mongodb_data` volume and are not visible until you upgrade a copy of them. Skip this section if you do not need them.
+
+MongoDB supports this upgrade only one major version at a time: 6.0 → 7.0 → 8.0. Run this once, before the first start of the new version. It copies the old volume and upgrades only the copy:
+
+```bash
+(
+set -e
+OLD=conduit-hybrid-automation_mongodb_data
+NEW=conduit-hybrid-automation_mongodb8_data
+mongo() { docker exec conduit-mongodb-upgrade mongosh --quiet realworld --eval "$1"; }
+start() {
+  docker run -d --name conduit-mongodb-upgrade -v "$NEW:/data/db" "mongo:$1" >/dev/null
+  until mongo "db.runCommand({ ping: 1 })" >/dev/null 2>&1; do docker exec conduit-mongodb-upgrade true; sleep 1; done
+}
+check() {
+  HASH=$(mongo "db.runCommand({ dbHash: 1 }).md5")
+  echo "MongoDB $1: $HASH"
+  test "$HASH" = "${FIRST:=$HASH}"
+}
+finish() { docker stop -t 60 conduit-mongodb-upgrade >/dev/null; docker rm -v conduit-mongodb-upgrade >/dev/null; }
+
+docker volume inspect "$OLD" >/dev/null
+docker compose stop
+docker compose create mongodb
+docker run --rm -v "$OLD:/old:ro" -v "$NEW:/new" mongo:6.0 bash -c 'if [ -n "$(ls -A /new)" ]; then echo "The new volume is not empty"; exit 1; fi; cp -a /old/. /new/'
+
+start 6.0
+check 6.0
+finish
+
+start 7.0
+mongo "db.adminCommand({ setFeatureCompatibilityVersion: '7.0', confirm: true }).ok"
+check 7.0
+finish
+
+start 8.0
+mongo "db.adminCommand({ setFeatureCompatibilityVersion: '8.0', confirm: true }).ok"
+check 8.0
+finish
+
+docker compose up -d mongodb
+echo "Upgrade finished"
+)
+```
+
+The names in `OLD` and `NEW` start with the Compose project name, by default the name of the repository folder. The commands stop at the first error or if the data hash changes between versions. Continue only if the last line is `Upgrade finished`.
+
+To start again after an error, first remove the unfinished copy. Do this only if 8.0 holds no new data, because it deletes the new volume:
+
+```bash
+docker rm -fv conduit-mongodb-upgrade
+docker compose rm -sf mongodb
+docker volume rm conduit-hybrid-automation_mongodb8_data
+```
+
+The old volume is mounted read-only and is not changed or deleted. To go back, restore `mongo:6.0` and `mongodb_data` in `docker-compose.yml` and run `docker compose up -d mongodb`; data added in 8.0 will not be there.
+
 ## Limitations
 
 - The other **10 tests are not part of CI**: 9 are disabled with `test.fixme` (see below). The last one, the FakeStore test in `multi-app-poc.spec.ts`, checks every product returned by the external site `fakestoreapi.com`. It runs only with `APP_ENV=fakeStore` (`./run-tests.sh fakestore`) and is skipped otherwise. It passed locally on 2027-01-01.
